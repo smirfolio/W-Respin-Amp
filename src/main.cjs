@@ -22,7 +22,7 @@ const windows = { main: null, equalizer: null, playlist: null, milkdrop: null };
 const windowDrags = new Map();
 const intendedSizes = new Map();
 const shapeSizes = new Map();
-const docking = new WindowDocking(windows, 12, (id, bounds) => {
+const docking = new WindowDocking(windows, 20, (id, bounds) => {
   const size = intendedSizes.get(id);
   return size ? { ...bounds, width: size.width, height: size.height } : bounds;
 }, 2);
@@ -79,13 +79,14 @@ function scaledBounds(type, width, height) {
 function defaultLayout() {
   const area = screen.getPrimaryDisplay().workArea;
   const scale = store.state.settings.scale;
-  const fullHeight = 422 * scale;
+  const fullHeight = 538 * scale;
   const x = Math.round(area.x + (area.width - 275 * scale) / 2);
   const y = Math.round(area.y + Math.max(8, (area.height - fullHeight) / 2));
   return {
     main: { x, y },
     equalizer: { x, y: y + 116 * scale - 2 },
     playlist: { x, y: y + 232 * scale - 4 },
+    milkdrop: { x, y: y + 422 * scale - 6 },
   };
 }
 
@@ -155,11 +156,13 @@ function createWindow(type) {
     // Rounding on fractional-DPI displays can leave the native window a few
     // pixels larger than the requested content size. Normalize once so the
     // renderer never has an unpainted black edge to fill.
+    docking.suppressNativeMoves(type, 400);
     const size = intendedSizes.get(type);
     if (size) window.setContentSize(size.width, size.height);
     captureWindowShape(type);
     applyWindowShape(type);
     window.show();
+    docking.attachExisting(type);
     broadcastWindows();
   });
   window.on('focus', broadcastWindows);
@@ -186,7 +189,11 @@ function createWindow(type) {
       milkdropFullscreen = false;
       const restore = milkdropBoundsBeforeFullscreen;
       milkdropBoundsBeforeFullscreen = null;
-      if (restore && !window.isDestroyed()) window.setBounds(restore);
+      if (restore && !window.isDestroyed()) {
+        docking.suppressNativeMoves('milkdrop', 600);
+        window.setBounds(restore);
+        docking.attachExisting('milkdrop');
+      }
       broadcastWindows();
     });
   }
@@ -250,7 +257,9 @@ async function toggleShade(type) {
   const window = windows[type];
   if (!window) return;
   const scale = store.state.settings.scale;
+  const previousHeight = (intendedSizes.get(type) || { height: window.getContentSize()[1] }).height;
   shades[type] = !shades[type];
+  docking.suppressNativeMoves(type, 300);
   if (shades[type]) {
     restoreSizes.set(type, { ...(intendedSizes.get(type) || { width: window.getContentSize()[0], height: window.getContentSize()[1] }) });
     window.setResizable(false);
@@ -262,6 +271,7 @@ async function toggleShade(type) {
     window.setContentSize(restored.width, restored.height);
     window.setResizable(type === 'playlist');
   }
+  docking.handleResize(type, previousHeight, intendedSizes.get(type).height);
   captureWindowShape(type);
   applyWindowShape(type);
   broadcastWindows();
@@ -275,12 +285,14 @@ async function windowAction(action, type = 'main') {
       if (shades[name]) await toggleShade(name);
       const size = { width: 275 * store.state.settings.scale, height: (name === 'playlist' ? 190 : 116) * store.state.settings.scale };
       intendedSizes.set(name, size);
+      docking.suppressNativeMoves(name, 400);
       window.setPosition(layout[name].x, layout[name].y);
       window.setContentSize(size.width, size.height);
       captureWindowShape(name);
       applyWindowShape(name);
       window.show();
     }
+    for (const name of Object.keys(windows)) docking.attachExisting(name);
     return;
   }
   if (type === 'milkdrop') {
@@ -300,6 +312,7 @@ async function windowAction(action, type = 'main') {
         if (entering) {
           const currentBounds = window.getBounds();
           milkdropBoundsBeforeFullscreen = currentBounds;
+          docking.suppressNativeMoves('milkdrop', 800);
           // Move the window onto the display it currently occupies before
           // entering native fullscreen so it does not jump to the primary
           // monitor.
@@ -309,14 +322,17 @@ async function windowAction(action, type = 'main') {
         } else {
           const restore = milkdropBoundsBeforeFullscreen;
           milkdropBoundsBeforeFullscreen = null;
+          docking.suppressNativeMoves('milkdrop', 800);
           window.setFullScreen(false);
           if (restore) {
             let restored = false;
             const applyRestore = () => {
               if (restored || window.isDestroyed() || window.isFullScreen()) return;
               restored = true;
+              docking.suppressNativeMoves('milkdrop', 600);
               intendedSizes.set('milkdrop', { width: restore.width, height: restore.height });
               window.setBounds(restore);
+              docking.attachExisting('milkdrop');
               captureWindowShape('milkdrop');
               applyWindowShape('milkdrop');
               broadcastWindows();
@@ -536,8 +552,10 @@ function registerIpc() {
         const current = intendedSizes.get(type) || { width, height };
         const ratio = store.state.settings.scale / previousScale;
         const size = { width: Math.round(current.width * ratio), height: Math.round(current.height * ratio) };
+        docking.suppressNativeMoves(type, 400);
         intendedSizes.set(type, size);
         window.setContentSize(size.width, size.height);
+        docking.handleResize(type, current.height, size.height);
         captureWindowShape(type);
         applyWindowShape(type);
       }
@@ -567,11 +585,14 @@ function registerIpc() {
     const window = windows.playlist;
     if (!window || shades.playlist) return;
     const scale = store.state.settings.scale;
+    const previousHeight = (intendedSizes.get('playlist') || { height: window.getContentSize()[1] }).height;
     const safeWidth = Math.max(275 * scale, Math.min(2000, Math.round(Number(width) || 0)));
     const safeHeight = Math.max(116 * scale, Math.min(2000, Math.round(Number(height) || 0)));
     const size = { width: safeWidth, height: safeHeight };
+    docking.suppressNativeMoves('playlist', 300);
     intendedSizes.set('playlist', size);
     window.setContentSize(safeWidth, safeHeight);
+    docking.handleResize('playlist', previousHeight, safeHeight);
     captureWindowShape('playlist');
     applyWindowShape('playlist');
     broadcastWindows();
@@ -580,11 +601,14 @@ function registerIpc() {
     const window = windows.milkdrop;
     if (!window) return;
     const scale = store.state.settings.scale;
+    const previousHeight = (intendedSizes.get('milkdrop') || { height: window.getContentSize()[1] }).height;
     const safeWidth = Math.max(160 * scale, Math.min(4000, Math.round(Number(width) || 0)));
     const safeHeight = Math.max(82 * scale, Math.min(4000, Math.round(Number(height) || 0)));
     const size = { width: safeWidth, height: safeHeight };
+    docking.suppressNativeMoves('milkdrop', 300);
     intendedSizes.set('milkdrop', size);
     window.setContentSize(safeWidth, safeHeight);
+    docking.handleResize('milkdrop', previousHeight, safeHeight);
     captureWindowShape('milkdrop');
     applyWindowShape('milkdrop');
     broadcastWindows();

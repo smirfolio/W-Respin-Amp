@@ -174,6 +174,8 @@ test('explicit pointer drag ignores native echoes, pauses without snapping, and 
   }
 
   docking.beginExplicitMove('equalizer');
+  docking.handleMove('equalizer', { x: equalizerBounds.x, y: equalizerBounds.y });
+  assert.equal(docking.group('main').has('equalizer'), true, 'pointer-down without movement must not unpin');
   const released = { x: equalizerBounds.x + 5, y: equalizerBounds.y + 8 };
   docking.handleMove('equalizer', released);
   windows.equalizer.setPosition(released.x, released.y);
@@ -188,5 +190,72 @@ test('explicit pointer drag ignores native echoes, pauses without snapping, and 
   assert.deepEqual(windows.equalizer.getBounds(), equalizerBounds);
   assert.equal(docking.group('main').has('equalizer'), true);
   assert.equal(docking.activeMoves.has('equalizer'), false);
+  for (const id of Object.keys(windows)) docking.detach(id);
+});
+
+test('fractional-DPI rounded echoes and chained bottom pinning keep Main, Equalizer, Playlist, and Milkdrop pinned', () => {
+  const sizes = new Map([
+    ['main', { width: 550, height: 232 }],
+    ['equalizer', { width: 550, height: 232 }],
+    ['playlist', { width: 550, height: 380 }],
+    ['milkdrop', { width: 550, height: 232 }],
+  ]);
+  const windows = {
+    main: new FakeWindow({ x: 300, y: 100, width: 551, height: 233 }),
+    equalizer: new FakeWindow({ x: 900, y: 200, width: 551, height: 233 }),
+    playlist: new FakeWindow({ x: 900, y: 500, width: 552, height: 382 }),
+    milkdrop: new FakeWindow({ x: 900, y: 920, width: 552, height: 234 }),
+  };
+  const docking = new WindowDocking(windows, 20, (id, bounds) => ({ ...bounds, ...sizes.get(id) }), 2);
+  for (const id of Object.keys(windows)) {
+    // Simulate Linux fractional-DPI rounding (-1px) on setBounds echoes.
+    windows[id].setBounds = function (bounds) {
+      this.setPositionCalls += 1;
+      this.bounds = { ...this.bounds, x: bounds.x - 1, y: bounds.y - 1 };
+      this.onMove?.();
+    };
+    windows[id].onMove = () => docking.handleMove(id);
+    docking.attachExisting(id);
+  }
+  assert.deepEqual([...docking.group('main')], ['main']);
+
+  // Stick Equalizer -> bottom of Main, Playlist -> bottom of Equalizer, Milkdrop -> bottom of Playlist.
+  const pinBelow = (id, targetId) => {
+    const target = docking.lastBounds.get(targetId);
+    const drop = { x: target.x + 6, y: target.y + target.height + 8 };
+    docking.beginExplicitMove(id);
+    docking.handleMove(id, drop);
+    windows[id].bounds = { ...windows[id].bounds, ...drop };
+    docking.handleMove(id);
+    docking.finishMove(id, drop);
+  };
+  pinBelow('equalizer', 'main');
+  pinBelow('playlist', 'equalizer');
+  pinBelow('milkdrop', 'playlist');
+  assert.deepEqual([...docking.group('main')].sort(), ['equalizer', 'main', 'milkdrop', 'playlist']);
+
+  // Rapid multi-step explicit Main drag with delayed out-of-order X11 echoes.
+  docking.beginExplicitMove('main');
+  for (let step = 1; step <= 10; step += 1) {
+    docking.handleMove('main', { x: 300 + step * 5, y: 100 + step * 3 });
+    // Emit a stale earlier-step echo on followers mid-drag.
+    windows.milkdrop.bounds = { ...windows.milkdrop.bounds, x: 300 + (step - 1) * 5 - 1, y: 938 + (step - 1) * 3 - 1 };
+    docking.handleMove('milkdrop');
+  }
+  docking.finishMove('main', { x: 350, y: 130 });
+  // Late post-release DPI-rounded echoes must not unlink any follower.
+  docking.handleMove('equalizer');
+  docking.handleMove('playlist');
+  docking.handleMove('milkdrop');
+  assert.deepEqual([...docking.group('main')].sort(), ['equalizer', 'main', 'milkdrop', 'playlist']);
+  assert.equal(docking.lastBounds.get('equalizer').y, 360);
+  assert.equal(docking.lastBounds.get('playlist').y, 589);
+  assert.equal(docking.lastBounds.get('milkdrop').y, 966);
+
+  // Resizing Playlist shifts Milkdrop pinned below it and keeps it pinned.
+  sizes.set('playlist', { width: 550, height: 420 });
+  docking.handleResize('playlist', 380, 420);
+  assert.equal(docking.lastBounds.get('milkdrop').y, 1006);
+  assert.equal(docking.group('main').has('milkdrop'), true);
   for (const id of Object.keys(windows)) docking.detach(id);
 });

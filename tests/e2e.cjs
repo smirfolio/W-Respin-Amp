@@ -61,7 +61,12 @@ async function milkdropState(app) {
 
 async function moveNativeWindow(app, id, x, y) {
   return app.evaluate(({ BrowserWindow }, movement) => {
-    const titles = { main: 'Winamp', equalizer: 'Winamp Equalizer', playlist: 'Winamp Playlist' };
+    const titles = {
+      main: 'Winamp',
+      equalizer: 'Winamp Equalizer',
+      playlist: 'Winamp Playlist',
+      milkdrop: 'Milkdrop Visualization',
+    };
     const window = BrowserWindow.getAllWindows().find((item) => item.getTitle() === titles[movement.id]);
     if (!window) throw new Error(`Missing native window ${movement.id}`);
     window.setPosition(movement.x, movement.y, false);
@@ -75,13 +80,14 @@ async function applicationWindows(app) {
     const main = pages.find((page) => page.url().includes('window=main'));
     const equalizer = pages.find((page) => page.url().includes('window=equalizer'));
     const playlist = pages.find((page) => page.url().includes('window=playlist'));
-    if (main && equalizer && playlist) {
-      await Promise.all([main, equalizer, playlist].map((page) => expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 15000 })));
-      return { main, equalizer, playlist };
+    const milkdrop = pages.find((page) => page.url().includes('window=milkdrop'));
+    if (main && equalizer && playlist && milkdrop) {
+      await Promise.all([main, equalizer, playlist, milkdrop].map((page) => expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 15000 })));
+      return { main, equalizer, playlist, milkdrop };
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error(`Expected three Winamp windows; received ${app.windows().map((page) => page.url()).join(', ')}`);
+  throw new Error(`Expected four Winamp windows; received ${app.windows().map((page) => page.url()).join(', ')}`);
 }
 
 (async () => {
@@ -117,7 +123,7 @@ async function applicationWindows(app) {
     let groupedBounds;
     await expect.poll(async () => {
       groupedBounds = await nativeBounds(app);
-      return ['main', 'equalizer', 'playlist'].every((id) =>
+      return ['main', 'equalizer', 'playlist', 'milkdrop'].every((id) =>
         groupedBounds[id].x === initialBounds[id].x + 35 && groupedBounds[id].y === initialBounds[id].y + 20);
     }).toBe(true);
 
@@ -154,6 +160,29 @@ async function applicationWindows(app) {
     }).toBe(true);
     const finalDockBounds = await nativeBounds(app);
     assert.deepEqual(finalDockBounds.playlist, redockedBounds.playlist);
+
+    await moveNativeWindow(app, 'milkdrop', finalDockBounds.milkdrop.x + 120, finalDockBounds.milkdrop.y + 60);
+    await expect.poll(async () => (await nativeBounds(app)).milkdrop.x).toBe(finalDockBounds.milkdrop.x + 120);
+    await moveNativeWindow(app, 'playlist', finalDockBounds.equalizer.x + 6, finalDockBounds.equalizer.y + finalDockBounds.equalizer.height + 8);
+    await expect.poll(async () => {
+      const bounds = await nativeBounds(app);
+      return bounds.playlist.x === finalDockBounds.equalizer.x &&
+        bounds.playlist.y === finalDockBounds.equalizer.y + finalDockBounds.equalizer.height - 2;
+    }).toBe(true);
+    const playlistPinnedBounds = await nativeBounds(app);
+    await moveNativeWindow(app, 'milkdrop', playlistPinnedBounds.playlist.x + 6, playlistPinnedBounds.playlist.y + playlistPinnedBounds.playlist.height + 8);
+    await expect.poll(async () => {
+      const bounds = await nativeBounds(app);
+      return bounds.milkdrop.x === playlistPinnedBounds.playlist.x &&
+        bounds.milkdrop.y === playlistPinnedBounds.playlist.y + playlistPinnedBounds.playlist.height - 2;
+    }).toBe(true);
+    const fullStackBounds = await nativeBounds(app);
+    await moveNativeWindow(app, 'main', fullStackBounds.main.x - 25, fullStackBounds.main.y - 15);
+    await expect.poll(async () => {
+      const bounds = await nativeBounds(app);
+      return ['main', 'equalizer', 'playlist', 'milkdrop'].every((id) =>
+        bounds[id].x === fullStackBounds[id].x - 25 && bounds[id].y === fullStackBounds[id].y - 15);
+    }).toBe(true);
 
     await playlist.evaluate((directory) => window.winamp.addPaths([directory]), temporary);
     await expect(playlist.locator('.track-row')).toHaveCount(2);

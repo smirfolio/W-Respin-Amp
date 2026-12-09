@@ -82,6 +82,7 @@ function installWindowDragging() {
     if (!drag || drag.pointerId !== event.pointerId || !(event.buttons & 1)) return;
     const next = point(event);
     if (drag.last.screenX === next.screenX && drag.last.screenY === next.screenY) return;
+    lastTitlePointerDown = 0;
     drag.last = next;
     window.winamp.windowDragMove(type, drag.last);
   });

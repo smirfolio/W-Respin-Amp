@@ -4,13 +4,20 @@ function overlap(startA, lengthA, startB, lengthB) {
   return Math.min(startA + lengthA, startB + lengthB) - Math.max(startA, startB);
 }
 
-function areDocked(a, b, tolerance = 2) {
+function edgeTouching(endA, startB, tolerance, stackOverlap) {
+  return Math.abs(endA - stackOverlap - startB) <= tolerance
+    || Math.abs(endA - startB) <= tolerance;
+}
+
+function areDocked(a, b, tolerance = 2, stackOverlap = 0) {
   const horizontalOverlap = overlap(a.x, a.width, b.x, b.width);
   const verticalOverlap = overlap(a.y, a.height, b.y, b.height);
   return (horizontalOverlap > 8 && (
-    Math.abs(a.y + a.height - b.y) <= tolerance || Math.abs(b.y + b.height - a.y) <= tolerance
+    edgeTouching(a.y + a.height, b.y, tolerance, stackOverlap)
+    || edgeTouching(b.y + b.height, a.y, tolerance, stackOverlap)
   )) || (verticalOverlap > 8 && (
-    Math.abs(a.x + a.width - b.x) <= tolerance || Math.abs(b.x + b.width - a.x) <= tolerance
+    edgeTouching(a.x + a.width, b.x, tolerance, stackOverlap)
+    || edgeTouching(b.x + b.width, a.x, tolerance, stackOverlap)
   ));
 }
 
@@ -73,10 +80,13 @@ class WindowDocking {
     this.threshold = threshold;
     this.boundsFor = boundsFor;
     this.stackOverlap = stackOverlap;
+    this.dockTolerance = stackOverlap > 0 ? Math.max(3, stackOverlap + 1) : 2;
     this.links = new Set();
     this.lastBounds = new Map();
-    this.expectedPositions = new Map();
+    this.pendingWrites = new Map();
+    this.suppressedUntil = new Map();
     this.activeMoves = new Map();
+    this.mainGroupOffsets = null;
   }
 
   visibleBounds(id, window = this.windows[id], position = null) {
@@ -84,10 +94,11 @@ class WindowDocking {
     return this.boundsFor(id, position ? { ...bounds, ...position } : bounds);
   }
 
-  targets(exclude = []) {
+  targets(exclude = [], visibleOnly = false) {
     const omitted = new Set(exclude);
     return Object.entries(this.windows).flatMap(([id, window]) => {
       if (omitted.has(id) || !window || window.isDestroyed()) return [];
+      if (visibleOnly && typeof window.isVisible === 'function' && !window.isVisible()) return [];
       return [{ id, bounds: this.visibleBounds(id, window) }];
     });
   }
@@ -98,7 +109,9 @@ class WindowDocking {
     const bounds = this.visibleBounds(id, window);
     this.lastBounds.set(id, bounds);
     for (const target of this.targets([id])) {
-      if (areDocked(bounds, target.bounds)) this.links.add(linkKey(id, target.id));
+      if (areDocked(bounds, target.bounds, this.dockTolerance, this.stackOverlap)) {
+        this.links.add(linkKey(id, target.id));
+      }
     }
   }
 
@@ -110,7 +123,9 @@ class WindowDocking {
     if (timer && typeof timer !== 'string') clearTimeout(timer);
     this.activeMoves.delete(id);
     this.lastBounds.delete(id);
-    this.expectedPositions.delete(id);
+    this.pendingWrites.delete(id);
+    this.suppressedUntil.delete(id);
+    if (id === 'main') this.mainGroupOffsets = null;
   }
 
   group(id) {
@@ -127,18 +142,45 @@ class WindowDocking {
     return group;
   }
 
+  recordWrite(id, x, y) {
+    const now = Date.now();
+    const list = (this.pendingWrites.get(id) || []).filter((item) => now - item.time < 600);
+    list.push({ x, y, time: now });
+    if (list.length > 64) list.splice(0, list.length - 64);
+    this.pendingWrites.set(id, list);
+  }
+
+  suppressNativeMoves(id, durationMs = 300) {
+    this.suppressedUntil.set(id, Date.now() + durationMs);
+  }
+
+  isSuppressedNativeMove(id, current) {
+    const now = Date.now();
+    const until = this.suppressedUntil.get(id) || 0;
+    if (now < until) return true;
+    if (until) this.suppressedUntil.delete(id);
+    const list = (this.pendingWrites.get(id) || []).filter((item) => now - item.time < 600);
+    if (!list.length) {
+      this.pendingWrites.delete(id);
+      return false;
+    }
+    this.pendingWrites.set(id, list);
+    // Fractional-DPI X11 ConfigureNotify echoes round DIP coordinates by +-1..2px
+    // and can arrive behind newer drag frames.
+    return list.some((item) => Math.abs(current.x - item.x) <= 2 && Math.abs(current.y - item.y) <= 2);
+  }
+
   setNativePosition(id, x, y) {
     const window = this.windows[id];
     if (!window || window.isDestroyed()) return false;
+    if (typeof window.isFullScreen === 'function' && window.isFullScreen()) return false;
     const current = window.getBounds();
-    this.expectedPositions.delete(id);
-    if (current.x === x && current.y === y) {
-      this.lastBounds.set(id, current);
-      return false;
-    }
-    this.expectedPositions.set(id, { x, y });
     const target = this.visibleBounds(id, window, { x, y });
     this.lastBounds.set(id, target);
+    if (current.x === x && current.y === y) {
+      return false;
+    }
+    this.recordWrite(id, x, y);
     // Reassert the size while moving. On fractional-DPI displays a plain
     // setPosition() makes Chromium grow the native window a little on every
     // move, which leaves an ever larger unpainted black band under the skin.
@@ -146,7 +188,36 @@ class WindowDocking {
     return true;
   }
 
+  handleResize(id, previousHeight, nextHeight) {
+    const window = this.windows[id];
+    if (!window || window.isDestroyed()) return;
+    const deltaY = nextHeight - previousHeight;
+    const parentOld = this.lastBounds.get(id) || { ...this.visibleBounds(id, window), height: previousHeight };
+    if (deltaY !== 0) {
+      const shifted = new Set([id]);
+      const queue = [{ id, bottom: parentOld.y + previousHeight }];
+      while (queue.length) {
+        const current = queue.shift();
+        for (const link of this.links) {
+          const [a, b] = link.split('|');
+          const other = a === current.id ? b : b === current.id ? a : null;
+          if (!other || other === 'main' || shifted.has(other)) continue;
+          const otherWindow = this.windows[other];
+          if (!otherWindow || otherWindow.isDestroyed()) continue;
+          const otherBounds = this.lastBounds.get(other) || this.visibleBounds(other, otherWindow);
+          if (edgeTouching(current.bottom, otherBounds.y, this.dockTolerance + 2, this.stackOverlap)) {
+            shifted.add(other);
+            queue.push({ id: other, bottom: otherBounds.y + otherBounds.height });
+            this.setNativePosition(other, otherBounds.x, otherBounds.y + deltaY);
+          }
+        }
+      }
+    }
+    this.lastBounds.set(id, this.visibleBounds(id, window));
+  }
+
   beginMove(id) {
+    this.pendingWrites.delete(id);
     if (id !== 'main') {
       for (const link of [...this.links]) {
         if (link.split('|').includes(id)) this.links.delete(link);
@@ -157,8 +228,23 @@ class WindowDocking {
   }
 
   beginExplicitMove(id) {
-    this.beginMove(id);
+    // Pointer-down must not break links: clicking a window to focus it should
+    // leave a pinned group intact. Unlink only when the window actually moves.
     this.activeMoves.set(id, 'explicit');
+    if (id === 'main') {
+      const mainWindow = this.windows.main;
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      const origin = this.lastBounds.get('main') || this.visibleBounds('main', mainWindow);
+      const offsets = new Map();
+      for (const follower of this.group('main')) {
+        if (follower === 'main') continue;
+        const followerWindow = this.windows[follower];
+        if (!followerWindow || followerWindow.isDestroyed()) continue;
+        const bounds = this.lastBounds.get(follower) || this.visibleBounds(follower, followerWindow);
+        offsets.set(follower, { dx: bounds.x - origin.x, dy: bounds.y - origin.y });
+      }
+      this.mainGroupOffsets = offsets;
+    }
   }
 
   endMoveSoon(id) {
@@ -176,15 +262,62 @@ class WindowDocking {
     const current = this.visibleBounds(id, window, position);
 
     if (id === 'main') {
+      this.mainGroupOffsets = null;
       this.lastBounds.set('main', current);
+      if (position) {
+        const group = this.group('main');
+        const externalTargets = this.targets([...group], true);
+        let bestGroupSnap = null;
+        for (const member of group) {
+          const memberWindow = this.windows[member];
+          if (!memberWindow || memberWindow.isDestroyed()) continue;
+          if (typeof memberWindow.isVisible === 'function' && !memberWindow.isVisible()) continue;
+          const memberBounds = member === 'main'
+            ? current
+            : (this.lastBounds.get(member) || this.visibleBounds(member, memberWindow));
+          const candidate = snapBounds(memberBounds, externalTargets, this.threshold, this.stackOverlap);
+          if (candidate && (!bestGroupSnap || candidate.score < bestGroupSnap.score)) {
+            bestGroupSnap = {
+              ...candidate,
+              dx: candidate.bounds.x - memberBounds.x,
+              dy: candidate.bounds.y - memberBounds.y,
+            };
+          }
+        }
+        if (bestGroupSnap) {
+          for (const member of group) {
+            const memberWindow = this.windows[member];
+            if (!memberWindow || memberWindow.isDestroyed()) continue;
+            const memberBounds = member === 'main'
+              ? current
+              : (this.lastBounds.get(member) || this.visibleBounds(member, memberWindow));
+            this.setNativePosition(member, memberBounds.x + bestGroupSnap.dx, memberBounds.y + bestGroupSnap.dy);
+          }
+          for (const member of group) {
+            const memberBounds = this.lastBounds.get(member);
+            if (!memberBounds) continue;
+            for (const target of externalTargets) {
+              if (areDocked(memberBounds, target.bounds, this.dockTolerance, this.stackOverlap)) {
+                this.links.add(linkKey(member, target.id));
+              }
+            }
+          }
+        }
+      }
       return;
     }
 
-    const snapped = snapBounds(current, this.targets([id]), this.threshold, this.stackOverlap);
+    const targets = this.targets([id], true);
+    const snapped = snapBounds(current, targets, this.threshold, this.stackOverlap);
     this.lastBounds.set(id, current);
     if (snapped) {
       this.setNativePosition(id, snapped.bounds.x, snapped.bounds.y);
       this.links.add(linkKey(id, snapped.target));
+      for (const target of targets) {
+        if (areDocked(snapped.bounds, target.bounds, this.dockTolerance, this.stackOverlap)) {
+          this.links.add(linkKey(id, target.id));
+        }
+      }
     }
   }
 
@@ -193,20 +326,28 @@ class WindowDocking {
     if (!window || window.isDestroyed()) return;
     const explicit = Boolean(position && this.activeMoves.get(id) === 'explicit');
     if (!position && this.activeMoves.get(id) === 'explicit') return;
-    const current = this.visibleBounds(id, window, position);
     if (!explicit) {
-      const expected = this.expectedPositions.get(id);
-      if (expected && expected.x === current.x && expected.y === current.y) {
-        this.expectedPositions.delete(id);
-        this.lastBounds.set(id, current);
-        return;
-      }
+      if (typeof window.isVisible === 'function' && !window.isVisible()) return;
+      if (id !== 'main' && this.activeMoves.get('main') === 'explicit' && this.group('main').has(id)) return;
     }
-    this.expectedPositions.delete(id);
+    const current = this.visibleBounds(id, window, position);
+    if (!explicit && this.isSuppressedNativeMove(id, current)) return;
     const previous = this.lastBounds.get(id);
     if (previous && previous.x === current.x && previous.y === current.y) return;
 
+    if (explicit) {
+      this.recordWrite(id, current.x, current.y);
+      if (id !== 'main') this.beginMove(id);
+    }
+
     if (id === 'main') {
+      if (explicit && this.mainGroupOffsets) {
+        this.lastBounds.set('main', current);
+        for (const [follower, offset] of this.mainGroupOffsets) {
+          this.setNativePosition(follower, current.x + offset.dx, current.y + offset.dy);
+        }
+        return;
+      }
       const group = this.group('main');
       const deltaX = current.x - (previous?.x ?? current.x);
       const deltaY = current.y - (previous?.y ?? current.y);
@@ -216,7 +357,7 @@ class WindowDocking {
         if (follower === 'main') continue;
         const followerWindow = this.windows[follower];
         if (!followerWindow || followerWindow.isDestroyed()) continue;
-        const oldBounds = this.lastBounds.get(follower) || followerWindow.getBounds();
+        const oldBounds = this.lastBounds.get(follower) || this.visibleBounds(follower, followerWindow);
         this.setNativePosition(follower, oldBounds.x + deltaX, oldBounds.y + deltaY);
       }
       return;
