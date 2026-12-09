@@ -22,6 +22,9 @@ If you're looking for native Linux media players inspired by Winamp, check out t
 - **Audacious** — A lightweight native Linux audio player (GTK/Qt) that includes a Winamp Classic interface mode and `.wsz` skin support (`audacious-media-player.org`).
 - **DeaDBeeF** — A lightweight, customizable native Linux audio player with a classic desktop feel (`deadbeef.sourceforge.io`).
 
+
+A local-first, multiplatform Electron MP3 player with the original Winamp 2.91 Classic interface. It uses JavaScript and Chromium's Web Audio `decodeAudioData()` for MP3 decoding; playback, equalization, seeking, and visualisation all use real Web Audio nodes.
+
 ## Run
 
 Requirements: Node.js 22 or newer and npm.
