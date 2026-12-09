@@ -1,4 +1,4 @@
-# Winamp Classic
+# W-Respin-Amp
 
 A local-first, multiplatform Electron MP3 player with the original Winamp 2.91 Classic interface. It uses JavaScript and Chromium's Web Audio `decodeAudioData()` for MP3 decoding; playback, equalization, seeking, and visualisation all use real Web Audio nodes.
 
@@ -13,13 +13,13 @@ npm start
 
 The app opens three independent native windows in the reference arrangement: Main, Equalizer, and Playlist. They can be dragged by their title bars. Windows within 12 screen pixels snap together and align. Dragging Main moves every window in its docked group; dragging Equalizer or Playlist detaches and moves only that window. Drag an auxiliary window near another window to dock it again. The default 2x scale preserves the original 275 x 116 pixel sprites without blurring.
 
-## Winamp menu and skins
+## W-Respin-Amp menu and skins
 
-Click the Winamp icon at the upper-left of the Main title bar:
+Click the W-Respin-Amp icon at the upper-left of the Main title bar:
 
 - **Skins** opens the bundled choices: Winamp Base 2.91, Winamp 5 Classified, Mac OS X Aqua, TopazAmp, Nucleo NLog v2G, and the locally added Pip Boy 2000.
 - Selecting a skin immediately updates Main, Equalizer, Playlist, bitmap typography, colors, analyser palette, and available cursors. The selection is saved and restored on restart.
-- **About Winamp...** opens a real modal Electron child window with version, active-skin, and local-library details. OK or Escape closes it.
+- **About W-Respin-Amp...** opens a real modal Electron child window with version, active-skin, and local-library details. OK or Escape closes it.
 
 Bundled skins work offline. Their original `.wsz` archives are vendored under `skins/source/`; `npm run build:skins` compiles them into `assets/skins/` at build time. Every packaging command runs this compiler automatically, and the generated sprites are bundled inside `resources/app.asar`. The player has no runtime skin downloader, URL importer, or runtime skin compiler.
 
@@ -64,7 +64,7 @@ The end-to-end test launches the real Electron application, verifies native Main
 On a desktop with a display, `npm run test:e2e` works without `xvfb-run`. To verify a packaged executable instead of the development runtime:
 
 ```sh
-WINAMP_EXECUTABLE="$PWD/dist/linux-unpacked/winamp-classic-electron" xvfb-run -a npm run test:e2e
+WINAMP_EXECUTABLE="$PWD/dist/linux-unpacked/W-Respin-Amp" xvfb-run -a npm run test:e2e
 ```
 
 ## Packages

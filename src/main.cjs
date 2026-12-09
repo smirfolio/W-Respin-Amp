@@ -31,6 +31,7 @@ const restoreSizes = new Map();
 const SHAPE_EDGE_PADDING = 2;
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('force-device-scale-factor', '0.75');
 const hasLock = app.requestSingleInstanceLock();
 if (!hasLock) app.quit();
 
@@ -91,7 +92,7 @@ function defaultLayout() {
 }
 
 function setWindowShape(window, size) {
-  if (process.platform === 'linux' || process.platform === 'win32') {
+  if (process.platform === 'win32') {
     window.setShape([{ x: 0, y: 0, width: size.width, height: size.height }]);
   }
 }
@@ -122,7 +123,7 @@ function createWindow(type) {
     ...size,
     useContentSize: true,
     frame: false,
-    roundedCorners: false,
+    roundedCorners: true,
     resizable: playlist || milkdrop,
     minimizable: true,
     maximizable: false,
@@ -131,7 +132,8 @@ function createWindow(type) {
     autoHideMenuBar: true,
     hasShadow: false,
     backgroundColor: '#000000',
-    title: playlist ? 'Winamp Playlist' : type === 'equalizer' ? 'Winamp Equalizer' : type === 'milkdrop' ? 'Milkdrop Visualization' : 'Winamp',
+    skipTaskbar: type !== 'main',
+    title: playlist ? 'W-Respin-Amp Playlist' : type === 'equalizer' ? 'W-Respin-Amp Equalizer' : type === 'milkdrop' ? 'Milkdrop Visualization' : 'W-Respin-Amp',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,

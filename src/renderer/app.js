@@ -10,10 +10,10 @@ const root = document.getElementById('webamp');
 const type = new URLSearchParams(location.search).get('window') || 'main';
 root.dataset.window = type;
 document.title = {
-  main: 'Winamp',
-  equalizer: 'Winamp Equalizer',
-  playlist: 'Winamp Playlist',
-  about: 'About Winamp Classic',
+  main: 'W-Respin-Amp',
+  equalizer: 'W-Respin-Amp Equalizer',
+  playlist: 'W-Respin-Amp Playlist',
+  about: 'About W-Respin-Amp Classic',
   milkdrop: 'Milkdrop Visualization',
 }[type] || 'Winamp';
 
@@ -134,11 +134,11 @@ async function start() {
 }
 
 start().catch((error) => {
-  console.error('Winamp initialization failed', error);
+  console.error('W-Respin-Amp initialization failed', error);
   root.innerHTML = '';
   const message = document.createElement('div');
   message.style.cssText = 'width:265px;padding:5px;background:#000;color:#0f0;font:10px monospace';
-  message.textContent = `WINAMP ERROR: ${error.message}`;
+  message.textContent = `W-Respin-Amp ERROR: ${error.message}`;
   root.appendChild(message);
   document.documentElement.dataset.ready = 'error';
 });

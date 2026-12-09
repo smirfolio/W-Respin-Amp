@@ -221,9 +221,9 @@ export class MainController {
     const index = tracks.findIndex((item) => item.id === track?.id);
     const title = track
       ? `${index + 1}. ${displayTitle(track)} (${formatTime(this.playback.duration || track.duration)}) *** `
-      : 'WINAMP CLASSIC 1.0';
+      : 'W-Respin-Amp';
     bitmapText(this.elements['track-title'], title);
-    this.elements.marquee.title = track ? `${displayTitle(track)}\n${track.path}` : 'Winamp Classic';
+    this.elements.marquee.title = track ? `${displayTitle(track)}\n${track.path}` : 'W-Respin-Amp';
     bitmapText(this.elements.kbps, track ? String(Math.round(this.playback.bitrate || track.bitrate || 0)).padStart(3, ' ') : '');
     bitmapText(this.elements.khz, track ? String(Math.round((this.playback.sampleRate || track.sampleRate || 0) / 1000)).padStart(2, ' ') : '');
     const stereo = (this.playback.channels || track?.channels || 0) > 1;

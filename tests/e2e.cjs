@@ -43,7 +43,7 @@ async function readDigits(main) {
 
 async function nativeBounds(app) {
   return app.evaluate(({ BrowserWindow }) => {
-    const names = { Winamp: 'main', 'Winamp Equalizer': 'equalizer', 'Winamp Playlist': 'playlist', 'Milkdrop Visualization': 'milkdrop' };
+    const names = { Winamp: 'main', 'W-Respin-Amp Equalizer': 'equalizer', 'W-Respin-Amp Playlist': 'playlist', 'Milkdrop Visualization': 'milkdrop' };
     return Object.fromEntries(BrowserWindow.getAllWindows().flatMap((window) => {
       const name = names[window.getTitle()];
       return name ? [[name, window.getBounds()]] : [];
@@ -62,9 +62,9 @@ async function milkdropState(app) {
 async function moveNativeWindow(app, id, x, y) {
   return app.evaluate(({ BrowserWindow }, movement) => {
     const titles = {
-      main: 'Winamp',
-      equalizer: 'Winamp Equalizer',
-      playlist: 'Winamp Playlist',
+      main: 'W-Respin-Amp',
+      equalizer: 'W-Respin-Amp Equalizer',
+      playlist: 'W-Respin-Amp Playlist',
       milkdrop: 'Milkdrop Visualization',
     };
     const window = BrowserWindow.getAllWindows().find((item) => item.getTitle() === titles[movement.id]);
@@ -87,7 +87,7 @@ async function applicationWindows(app) {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error(`Expected four Winamp windows; received ${app.windows().map((page) => page.url()).join(', ')}`);
+  throw new Error(`Expected four W-Respin-Amp windows; received ${app.windows().map((page) => page.url()).join(', ')}`);
 }
 
 (async () => {

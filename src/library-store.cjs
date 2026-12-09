@@ -269,7 +269,7 @@ class LibraryStore {
       try {
         const stat = await fs.stat(entry.path);
         if (stat.isFile() && path.extname(entry.path).toLowerCase() === '.mp3') existing.push(entry.path);
-      } catch { /* Missing playlist entries are ignored, like classic Winamp. */ }
+      } catch { /* Missing playlist entries are ignored, like W-Respin-Amp. */ }
     }
     return this.addPaths(existing);
   }

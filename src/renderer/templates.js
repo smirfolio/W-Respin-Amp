@@ -1,11 +1,11 @@
 export function mainTemplate() {
   return `
-    <section id="main-window" class="window selected" aria-label="Winamp main player">
+    <section id="main-window" class="window selected" aria-label="W-Respin-Amp main player">
       <div id="title-bar" class="title-bar">
-        <div id="option-context"><button id="option" aria-label="Winamp menu" title="Winamp menu"></button></div>
+        <div id="option-context"><button id="option" aria-label="W-Respin-Amp menu" title="W-Respin-Amp menu"></button></div>
         <button id="minimize" aria-label="Minimize" title="Minimize"></button>
         <button id="shade" aria-label="Window shade" title="Window shade"></button>
-        <button id="close" aria-label="Close Winamp" title="Close"></button>
+        <button id="close" aria-label="Close W-Respin-Amp" title="Close"></button>
       </div>
       <div id="clutter-bar">
         <div id="button-o"></div><div id="button-a"></div><div id="button-i"></div><div id="button-d"></div><div id="button-v" role="button" tabindex="0" title="Milkdrop visualization" aria-label="Milkdrop visualization"></div>
@@ -22,7 +22,7 @@ export function mainTemplate() {
         </div>
       </div>
       <canvas id="visualizer" width="76" height="16" aria-label="Spectrum analyser"></canvas>
-      <div id="marquee" title="Current track"><div id="track-title" class="bitmap-text">Winamp Classic</div></div>
+      <div id="marquee" title="Current track"><div id="track-title" class="bitmap-text">W-Respin-Amp</div></div>
       <div class="media-info">
         <div id="kbps" class="bitmap-text" aria-label="Bitrate"></div>
         <div id="khz" class="bitmap-text" aria-label="Sample rate"></div>
@@ -47,11 +47,11 @@ export function mainTemplate() {
         <button id="shuffle" aria-label="Shuffle" aria-pressed="false" title="Shuffle"></button>
         <button id="repeat" aria-label="Repeat playlist" aria-pressed="false" title="Repeat"></button>
       </div>
-      <button id="about" aria-label="About Winamp Classic" title="About"></button>
-      <nav id="winamp-menu" class="pixel-menu" aria-label="Winamp menu" hidden>
+      <button id="about" aria-label="About W-Respin-Amp" title="About"></button>
+      <nav id="winamp-menu" class="pixel-menu" aria-label="W-Respin-Amp menu" hidden>
         <button id="menu-skins" aria-haspopup="menu" aria-expanded="false">SKINS <span aria-hidden="true">▶</span></button>
         <button id="menu-milkdrop">MILKDROP VISUALIZER</button>
-        <button id="menu-about">ABOUT WINAMP...</button>
+        <button id="menu-about">ABOUT W-Respin-Amp...</button>
       </nav>
       <div id="skin-submenu" class="pixel-menu" role="menu" aria-label="Available skins" hidden></div>
     </section>`;
@@ -59,13 +59,13 @@ export function mainTemplate() {
 
 export function aboutTemplate() {
   return `
-    <section id="about-window" class="window selected" aria-label="About Winamp Classic" role="dialog" aria-modal="true" aria-labelledby="about-heading">
+    <section id="about-window" class="window selected" aria-label="About W-Respin-Amp" role="dialog" aria-modal="true" aria-labelledby="about-heading">
       <div id="title-bar" class="title-bar"><button id="close" aria-label="Close About" title="Close"></button></div>
       <div class="about-content">
-        <div id="about-heading" class="about-heading">WINAMP <span>CLASSIC</span></div>
+        <div id="about-heading" class="about-heading">W-Respin-Amp <span>CLASSIC</span></div>
         <div class="about-version">VERSION 1.0 · ELECTRON + WEB AUDIO</div>
         <div class="about-rule"></div>
-        <p>A local-first MP3 player with JavaScript decoding, a ten-band equalizer, persistent playlists, and bundled classic skins.</p>
+        <p>A local-first MP3 player with JavaScript decoding, a ten-band equalizer, persistent playlists, and bundled classic Winamp skins.</p>
         <div id="about-skin-name" class="about-skin"></div>
         <div id="about-library" class="about-detail"></div>
         <div id="about-playlist" class="about-detail"></div>
@@ -82,7 +82,7 @@ export function equalizerTemplate() {
       <div class="slider-handle"></div>
     </div>`).join('');
   return `
-    <section id="equalizer-window" class="window selected" aria-label="Winamp equalizer">
+    <section id="equalizer-window" class="window selected" aria-label="W-Respin-Amp equalizer">
       <div class="equalizer-top title-bar">
         <button id="equalizer-shade" aria-label="Window shade" title="Window shade"></button>
         <button id="equalizer-close" aria-label="Close equalizer" title="Close equalizer"></button>
@@ -106,7 +106,7 @@ function spriteItem(className, action, label) {
 
 export function playlistTemplate() {
   return `
-    <section id="playlist-window" class="window selected" aria-label="Winamp playlist">
+    <section id="playlist-window" class="window selected" aria-label="W-Respin-Amp playlist">
       <div class="playlist-top title-bar">
         <div class="playlist-top-left"></div><div class="playlist-top-left-spacer"></div><div class="playlist-top-left-fill"></div>
         <div class="playlist-top-title"></div>

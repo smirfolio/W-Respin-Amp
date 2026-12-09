@@ -38,7 +38,7 @@ export function formatTime(seconds, hours = false) {
 }
 
 export function displayTitle(track) {
-  if (!track) return 'Winamp Classic';
+  if (!track) return 'W-Respin-Amp';
   const artist = String(track.artist || '').trim();
   const title = String(track.title || '').trim();
   if (artist && title) return `${artist} - ${title}`;
