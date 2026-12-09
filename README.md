@@ -1,6 +1,26 @@
 # W-Respin-Amp
 
-A local-first, multiplatform Electron MP3 player with the original Winamp 2.91 Classic interface. It uses JavaScript and Chromium's Web Audio `decodeAudioData()` for MP3 decoding; playback, equalization, seeking, and visualisation all use real Web Audio nodes.
+## Why This Project Exists
+
+This project was built with passion (and with the help of AI) out of pure nostalgia—a tribute to my teenage years and childhood spent customizing skins, building playlists, and watching visualizations while listening to MP3s.
+
+On Linux, there aren't many modern desktop players that capture that classic Winamp feel out of the box, so I wanted to bring that experience back to my desktop.
+
+### Credits & Inspiration
+
+This project is based on **[Webamp](https://github.com/captbaritone/webamp/)** by **captbaritone** (Jordan Eldredge). Huge thanks to him for his incredible work recreating Winamp in the browser and keeping this piece of computing history alive:
+
+- **Webamp:** https://webamp.org/
+- **GitHub Repository:** https://github.com/captbaritone/webamp/
+- **Winamp Skin Museum:** https://skins.webamp.org/ — an amazing effort to preserve, import, and archive thousands of historical Winamp skins for everyone to enjoy.
+
+### Classic Winamp-Style Alternatives on Linux
+
+If you're looking for native Linux media players inspired by Winamp, check out these projects:
+
+- **Qmmp (Qt-based Multimedia Player)** — A native Qt player with a classic Winamp-inspired interface and support for Winamp skins (search for *Qmmp media player* / `qmmp.ylsoftware.com` to grab the latest official link for your distro).
+- **Audacious** — A lightweight native Linux audio player (GTK/Qt) that includes a Winamp Classic interface mode and `.wsz` skin support (`audacious-media-player.org`).
+- **DeaDBeeF** — A lightweight, customizable native Linux audio player with a classic desktop feel (`deadbeef.sourceforge.io`).
 
 ## Run
 
