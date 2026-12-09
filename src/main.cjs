@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const { app, BrowserWindow, ipcMain, dialog, screen, shell } = require('electron');
 const { LibraryStore } = require('./library-store.cjs');
 const { WindowDocking } = require('./window-docking.cjs');
+const { loadMilkdropScripts } = require('./milkdrop-scripts.cjs');
 const bundledSkins = require('../assets/skins/manifest.json');
 const { displayTitle, formatTime } = require('./library-utils.cjs');
 
@@ -15,6 +16,7 @@ let mainWindow;
 let aboutWindow;
 let milkdropFullscreen = false;
 let milkdropDesktop = false;
+let milkdropBoundsBeforeFullscreen = null;
 let quitting = false;
 const windows = { main: null, equalizer: null, playlist: null, milkdrop: null };
 const windowDrags = new Map();
@@ -123,7 +125,7 @@ function createWindow(type) {
     resizable: playlist || milkdrop,
     minimizable: true,
     maximizable: false,
-    fullscreenable: false,
+    fullscreenable: milkdrop,
     show: false,
     autoHideMenuBar: true,
     hasShadow: false,
@@ -150,6 +152,11 @@ function createWindow(type) {
   if (type === 'main') mainWindow = window;
   window.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { window: type } });
   window.once('ready-to-show', () => {
+    // Rounding on fractional-DPI displays can leave the native window a few
+    // pixels larger than the requested content size. Normalize once so the
+    // renderer never has an unpainted black edge to fill.
+    const size = intendedSizes.get(type);
+    if (size) window.setContentSize(size.width, size.height);
     captureWindowShape(type);
     applyWindowShape(type);
     window.show();
@@ -161,6 +168,7 @@ function createWindow(type) {
   window.on('hide', broadcastWindows);
   window.on('move', () => docking.handleMove(type));
   window.on('resize', () => {
+    if (type === 'milkdrop') captureWindowShape(type);
     applyWindowShape(type);
     docking.attachExisting(type);
   });
@@ -170,6 +178,18 @@ function createWindow(type) {
       window.hide();
     }
   });
+  if (milkdrop) {
+    // Handle the OS leaving fullscreen (for example with Esc) so the renderer
+    // drops its fullscreen chrome and the saved window bounds come back.
+    window.on('leave-full-screen', () => {
+      if (!milkdropFullscreen) return;
+      milkdropFullscreen = false;
+      const restore = milkdropBoundsBeforeFullscreen;
+      milkdropBoundsBeforeFullscreen = null;
+      if (restore && !window.isDestroyed()) window.setBounds(restore);
+      broadcastWindows();
+    });
+  }
   window.on('closed', () => {
     windowDrags.delete(type);
     docking.detach(type);
@@ -177,6 +197,7 @@ function createWindow(type) {
     if (type === 'milkdrop') {
       milkdropFullscreen = false;
       milkdropDesktop = false;
+      milkdropBoundsBeforeFullscreen = null;
     }
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -272,16 +293,45 @@ async function windowAction(action, type = 'main') {
       case 'minimize':
         window.minimize();
         break;
-      case 'fullscreen':
-        milkdropFullscreen = !milkdropFullscreen;
-        if (milkdropFullscreen) {
-          milkdropDesktop = false;
+      case 'fullscreen': {
+        const entering = !milkdropFullscreen;
+        milkdropFullscreen = entering;
+        milkdropDesktop = false;
+        if (entering) {
+          const currentBounds = window.getBounds();
+          milkdropBoundsBeforeFullscreen = currentBounds;
+          // Move the window onto the display it currently occupies before
+          // entering native fullscreen so it does not jump to the primary
+          // monitor.
+          const display = screen.getDisplayMatching(currentBounds);
+          window.setBounds(display.bounds);
           window.setFullScreen(true);
         } else {
+          const restore = milkdropBoundsBeforeFullscreen;
+          milkdropBoundsBeforeFullscreen = null;
           window.setFullScreen(false);
+          if (restore) {
+            let restored = false;
+            const applyRestore = () => {
+              if (restored || window.isDestroyed() || window.isFullScreen()) return;
+              restored = true;
+              intendedSizes.set('milkdrop', { width: restore.width, height: restore.height });
+              window.setBounds(restore);
+              captureWindowShape('milkdrop');
+              applyWindowShape('milkdrop');
+              broadcastWindows();
+            };
+            if (window.isFullScreen()) {
+              window.once('leave-full-screen', applyRestore);
+              setTimeout(applyRestore, 750);
+            } else {
+              applyRestore();
+            }
+          }
         }
         broadcastWindows();
         break;
+      }
       case 'desktop':
         milkdropDesktop = !milkdropDesktop;
         if (milkdropDesktop) {
@@ -425,7 +475,13 @@ function registerIpc() {
     if (drag.last.x === x && drag.last.y === y) return;
     drag.last = { x, y };
     docking.handleMove(type, drag.last);
-    request.window.setPosition(x, y, false);
+    const size = intendedSizes.get(type);
+    if (size) {
+      // Keep the native size pinned; see WindowDocking#setNativePosition.
+      request.window.setBounds({ x, y, width: size.width, height: size.height }, false);
+    } else {
+      request.window.setPosition(x, y, false);
+    }
   });
   ipcMain.on('window:drag-end', (event, type, point) => {
     const request = dragRequest(event, type, point);
@@ -537,13 +593,13 @@ function registerIpc() {
   ipcMain.handle('about:close', () => {
     if (aboutWindow && !aboutWindow.isDestroyed()) aboutWindow.close();
   });
-  ipcMain.handle('milkdrop:get-scripts', () => {
-    const unpackedPath = path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules');
+  ipcMain.handle('milkdrop:get-scripts', async () => {
     try {
-      const butterchurn = fs.readFileSync(path.join(unpackedPath, 'butterchurn', 'dist', 'butterchurn.min.js'), 'utf8');
-      const presets = fs.readFileSync(path.join(unpackedPath, 'butterchurn-presets', 'dist', 'base.min.js'), 'utf8');
-      const converter = fs.readFileSync(path.join(unpackedPath, 'milkdrop-preset-converter', 'dist', 'milkdrop-preset-converter.min.js'), 'utf8');
-      return { butterchurn, presets, converter };
+      return await loadMilkdropScripts({
+        packaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+      });
     } catch (error) {
       console.error('Failed to read Milkdrop scripts:', error);
       return { butterchurn: null, presets: null, converter: null };

@@ -137,9 +137,12 @@ class WindowDocking {
       return false;
     }
     this.expectedPositions.set(id, { x, y });
-    this.lastBounds.set(id, this.visibleBounds(id, window, { x, y }));
-    // Position-only updates cannot resize the native surface or trigger resize/repaint feedback.
-    window.setPosition(x, y, false);
+    const target = this.visibleBounds(id, window, { x, y });
+    this.lastBounds.set(id, target);
+    // Reassert the size while moving. On fractional-DPI displays a plain
+    // setPosition() makes Chromium grow the native window a little on every
+    // move, which leaves an ever larger unpainted black band under the skin.
+    window.setBounds({ x, y, width: target.width, height: target.height }, false);
     return true;
   }
 

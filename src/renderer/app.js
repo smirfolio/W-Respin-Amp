@@ -34,10 +34,19 @@ function applyScale(state) {
   currentState = state;
   const scale = state.settings.scale === 1 ? 1 : 2;
   root.style.setProperty('--winamp-scale', String(scale));
-  if (type === 'playlist' || type === 'milkdrop') {
-    const size = state.windows?.[type];
-    root.style.width = size?.width ? `${size.width / scale}px` : `${window.innerWidth / scale}px`;
-    root.style.height = size?.height ? `${size.height / scale}px` : `${window.innerHeight / scale}px`;
+  const milkdropFullscreen = type === 'milkdrop' && Boolean(state.windows?.milkdrop?.fullscreen);
+  if (milkdropFullscreen) {
+    // The native fullscreen window takes over the current display, so the
+    // scaled Webamp canvas must fill the whole viewport instead of the
+    // remembered window size.
+    root.style.width = `${window.innerWidth / scale}px`;
+    root.style.height = `${window.innerHeight / scale}px`;
+  } else if (type === 'playlist' || type === 'milkdrop') {
+    // Fluid skinned windows must cover the real viewport. Fractional display
+    // scaling can make the native window a pixel or two larger than the
+    // requested size; using the remembered size would expose a black edge.
+    root.style.width = `${window.innerWidth / scale}px`;
+    root.style.height = `${window.innerHeight / scale}px`;
   } else {
     root.style.width = '275px';
     root.style.height = type === 'about' ? '190px' : `${state.windows?.[type]?.shade ? 14 : 116}px`;
@@ -48,10 +57,22 @@ function installWindowDragging() {
   if (!['main', 'equalizer', 'playlist', 'milkdrop'].includes(type)) return;
   const titleBar = root.querySelector('#title-bar, .title-bar');
   let drag = null;
+  let lastTitlePointerDown = 0;
   const point = (event) => ({ screenX: event.screenX, screenY: event.screenY });
 
   titleBar.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || event.target.closest('button, input')) return;
+    if (type === 'milkdrop') {
+      // The drag handler prevents the compatibility dblclick event, so detect
+      // a double click on the title bar ourselves.
+      const now = performance.now();
+      if (now - lastTitlePointerDown < 350) {
+        lastTitlePointerDown = 0;
+        window.winamp.windowAction('fullscreen', 'milkdrop');
+        return;
+      }
+      lastTitlePointerDown = now;
+    }
     event.preventDefault();
     drag = { pointerId: event.pointerId, last: point(event) };
     titleBar.setPointerCapture(event.pointerId);

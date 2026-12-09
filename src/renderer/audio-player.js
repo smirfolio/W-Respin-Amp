@@ -69,7 +69,7 @@ export class AudioPlayer {
       this.panner = this.context.createStereoPanner();
       this.master = this.context.createGain();
       this.analyser = this.context.createAnalyser();
-      this.analyser.fftSize = 256;
+      this.analyser.fftSize = 1024;
       this.analyser.smoothingTimeConstant = 0.72;
       this.frequencyData = new Uint8Array(this.analyser.frequencyBinCount);
       let previous = this.preamp;
@@ -265,9 +265,11 @@ export class AudioPlayer {
 
   getTimeData() {
     if (!this.analyser || this.status !== 'play') return null;
-    const timeByteArray = new Uint8Array(this.analyser.frequencyBinCount);
-    const timeByteArrayL = new Uint8Array(this.analyser.frequencyBinCount);
-    const timeByteArrayR = new Uint8Array(this.analyser.frequencyBinCount);
+    // Butterchurn consumes 1024 time-domain samples per channel.
+    const size = this.analyser.fftSize;
+    const timeByteArray = new Uint8Array(size);
+    const timeByteArrayL = new Uint8Array(size);
+    const timeByteArrayR = new Uint8Array(size);
     this.analyser.getByteTimeDomainData(timeByteArray);
     // For stereo, we'd need separate channel data; for now duplicate
     timeByteArrayL.set(timeByteArray);

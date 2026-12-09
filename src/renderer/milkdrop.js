@@ -1,6 +1,21 @@
 import { centeredPresetRange, MILKDROP_CYCLE_MS, MILKDROP_TRANSITION_SECONDS } from './milkdrop-utils.js';
 import { displayTitle } from './bitmap.js';
 
+const TIME_DOMAIN_SAMPLES = 1024;
+
+// IPC can deliver typed arrays as ArrayBuffer views, plain arrays, or
+// serialized objects depending on the Electron version. Normalize them before
+// handing the data to Butterchurn.
+function bytes(value) {
+  if (value == null) return null;
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  if (Array.isArray(value)) return Uint8Array.from(value);
+  if (typeof value === 'object') return Uint8Array.from(Object.values(value));
+  return null;
+}
+
 function createScriptBlobUrl(scriptContent) {
   const blob = new Blob([scriptContent], { type: 'application/javascript' });
   return URL.createObjectURL(blob);
@@ -9,6 +24,7 @@ function createScriptBlobUrl(scriptContent) {
 export class MilkdropController {
   constructor(root, api, state) {
     this.root = root;
+    this.window = document.getElementById('milkdrop-window');
     this.api = api;
     this.state = state;
     this.canvas = document.getElementById('milkdrop-canvas');
@@ -76,9 +92,17 @@ export class MilkdropController {
         script.onerror = () => reject(new Error('Could not load presets script'));
         document.head.appendChild(script);
       });
-      const presetApi = window.base?.default || window.base;
-      if (!presetApi?.getPresets) throw new Error('The bundled Milkdrop presets could not be loaded');
-      this.presets = Object.entries(presetApi.getPresets()).map(([name, preset]) => ({ name, preset }));
+      const presetModule = window.base?.default || window.base;
+      // butterchurn-presets 3.x exports the preset map directly, while 2.x
+      // exposed a getPresets() helper. Support both shapes.
+      const presetMap = typeof presetModule?.getPresets === 'function'
+        ? presetModule.getPresets()
+        : presetModule;
+      if (!presetMap || typeof presetMap !== 'object' || !Object.keys(presetMap).length) {
+        throw new Error('The bundled Milkdrop presets could not be loaded');
+      }
+      this.presets = Object.entries(presetMap).map(([name, preset]) => ({ name, preset }));
+      this.root.dataset.presetCount = String(this.presets.length);
       this.visualizer = butterchurnModule.default.createVisualizer(null, this.canvas, {
         width: 256,
         height: 82,
@@ -106,6 +130,8 @@ export class MilkdropController {
     if (width === this.renderWidth && height === this.renderHeight) return;
     this.renderWidth = width;
     this.renderHeight = height;
+    this.canvas.width = width;
+    this.canvas.height = height;
     this.visualizer.setRendererSize(width, height);
     if (this.overlayOpen) this.renderOverlay();
   }
@@ -114,11 +140,11 @@ export class MilkdropController {
     const mix = bytes(frame?.timeByteArray);
     const left = bytes(frame?.timeByteArrayL);
     const right = bytes(frame?.timeByteArrayR);
-    if (!mix || !left || !right || mix.length < 1024 || left.length < 1024 || right.length < 1024) return;
+    if (!mix || !left || !right || mix.length < TIME_DOMAIN_SAMPLES || left.length < TIME_DOMAIN_SAMPLES || right.length < TIME_DOMAIN_SAMPLES) return;
     this.audioLevels = {
-      timeByteArray: mix.subarray(0, 1024),
-      timeByteArrayL: left.subarray(0, 1024),
-      timeByteArrayR: right.subarray(0, 1024),
+      timeByteArray: mix.subarray(0, TIME_DOMAIN_SAMPLES),
+      timeByteArrayL: left.subarray(0, TIME_DOMAIN_SAMPLES),
+      timeByteArrayR: right.subarray(0, TIME_DOMAIN_SAMPLES),
     };
     this.audioFrames += 1;
     this.root.dataset.audioFrames = String(this.audioFrames);
@@ -306,7 +332,18 @@ export class MilkdropController {
   }
 
   bindWindow() {
-    document.getElementById('milkdrop-close').addEventListener('click', () => this.api.windowAction('close', 'milkdrop'));
+    const close = document.getElementById('milkdrop-close');
+    close.addEventListener('pointerdown', () => close.classList.add('winamp-active'));
+    for (const event of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) {
+      close.addEventListener(event, () => close.classList.remove('winamp-active'));
+    }
+    close.addEventListener('click', () => this.api.windowAction('close', 'milkdrop'));
+    // Double-clicking the visualization toggles fullscreen on the display the
+    // window currently occupies.
+    document.getElementById('milkdrop-canvas-container').addEventListener('dblclick', (event) => {
+      if (event.target.closest('button, input')) return;
+      this.api.windowAction('fullscreen', 'milkdrop');
+    });
     this.resizeObserver = new ResizeObserver(() => this.resizeVisualizer());
     this.resizeObserver.observe(this.canvas.parentElement);
     window.addEventListener('beforeunload', () => {
@@ -446,9 +483,11 @@ export class MilkdropController {
     const state = windows.milkdrop;
     this.fullscreen = Boolean(state?.fullscreen);
     this.desktop = Boolean(state?.desktop);
-    this.root.classList.toggle('selected', Boolean(state?.focused ?? true));
-    this.root.classList.toggle('fullscreen', this.fullscreen);
-    this.root.classList.toggle('desktop', this.desktop);
+    this.window.classList.toggle('selected', Boolean(state?.focused ?? true));
+    this.window.classList.toggle('fullscreen', this.fullscreen);
+    this.window.classList.toggle('desktop', this.desktop);
+    const fullscreenButton = document.getElementById('milkdrop-fullscreen');
+    fullscreenButton.setAttribute('aria-pressed', String(this.fullscreen));
     const desktopButton = document.getElementById('milkdrop-desktop');
     desktopButton.setAttribute('aria-checked', String(this.desktop));
     desktopButton.classList.toggle('checked', this.desktop);

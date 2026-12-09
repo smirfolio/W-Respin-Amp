@@ -35,7 +35,11 @@ class FakeWindow {
     this.setPositionCalls = 0;
   }
   getBounds() { return { ...this.bounds }; }
-  setBounds() { throw new Error('Docking must never resize through setBounds'); }
+  setBounds(bounds) {
+    this.setPositionCalls += 1;
+    this.bounds = { ...this.bounds, ...bounds };
+    this.onMove?.();
+  }
   setPosition(x, y) {
     this.setPositionCalls += 1;
     this.bounds = { ...this.bounds, x, y };

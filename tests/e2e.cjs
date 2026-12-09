@@ -43,11 +43,19 @@ async function readDigits(main) {
 
 async function nativeBounds(app) {
   return app.evaluate(({ BrowserWindow }) => {
-    const names = { Winamp: 'main', 'Winamp Equalizer': 'equalizer', 'Winamp Playlist': 'playlist' };
+    const names = { Winamp: 'main', 'Winamp Equalizer': 'equalizer', 'Winamp Playlist': 'playlist', 'Milkdrop Visualization': 'milkdrop' };
     return Object.fromEntries(BrowserWindow.getAllWindows().flatMap((window) => {
       const name = names[window.getTitle()];
       return name ? [[name, window.getBounds()]] : [];
     }));
+  });
+}
+
+async function milkdropState(app) {
+  return app.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('window=milkdrop'));
+    if (!window) return null;
+    return { bounds: window.getBounds(), visible: window.isVisible(), fullscreen: window.isFullScreen() };
   });
 }
 
@@ -232,6 +240,71 @@ async function applicationWindows(app) {
     await expect(main.locator('#webamp')).toHaveAttribute('data-track-id', secondId);
     await expect(main.locator('#kbps')).toHaveAttribute('aria-label', '192');
 
+    const milkdrop = app.windows().find((page) => page.url().includes('window=milkdrop'));
+    assert.ok(milkdrop, 'Milkdrop window is created at startup');
+    await expect(milkdrop.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 15000 });
+    await main.locator('#option').click();
+    await main.locator('#menu-milkdrop').click();
+    await main.locator('#option').click();
+    await main.locator('#menu-milkdrop').click();
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
+      .find((window) => window.webContents.getURL().includes('window=milkdrop'))?.isVisible())).toBe(true);
+    await expect(milkdrop.locator('#webamp')).toHaveAttribute('data-visualizer', 'ready', { timeout: 30000 });
+    await expect(milkdrop.locator('#webamp')).not.toHaveAttribute('data-error', /.*/);
+    const preset = await milkdrop.locator('#webamp').getAttribute('data-preset');
+    assert.ok(preset, 'Bundled Milkdrop presets loaded');
+    assert.ok(Number(await milkdrop.locator('#webamp').getAttribute('data-preset-count')) > 50);
+    await expect.poll(() => milkdrop.locator('#webamp').getAttribute('data-audio-frames').then(Number), { timeout: 15000 }).toBeGreaterThan(0);
+    await expect.poll(() => milkdrop.locator('#webamp').getAttribute('data-render-frames').then(Number), { timeout: 15000 }).toBeGreaterThan(0);
+
+    await expect(milkdrop.locator('#milkdrop-window')).toHaveClass(/gen-window/);
+    await expect(milkdrop.locator('#milkdrop-window .gen-top')).toBeVisible();
+    await expect(milkdrop.locator('#milkdrop-window .gen-top-title .gen-text-letter')).toHaveCount(8);
+    await expect(milkdrop.locator('#milkdrop-window #milkdrop-close')).toBeVisible();
+    await expect(milkdrop.locator('#milkdrop-window .gen-bottom #gen-resize-target')).toBeVisible();
+    const canvasSize = await milkdrop.locator('#milkdrop-canvas').evaluate((canvas) => ({
+      width: canvas.width,
+      height: canvas.height,
+      clientWidth: canvas.clientWidth,
+      clientHeight: canvas.clientHeight,
+    }));
+    assert.deepEqual(canvasSize, { width: 256, height: 82, clientWidth: 256, clientHeight: 82 });
+    await milkdrop.screenshot({ path: path.join(screenshots, 'milkdrop.png') });
+
+    const beforeResize = (await milkdropState(app)).bounds;
+    const resizeBox = await milkdrop.locator('#gen-resize-target').boundingBox();
+    await milkdrop.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2);
+    await milkdrop.mouse.down();
+    await milkdrop.mouse.move(resizeBox.x + resizeBox.width / 2 + 40, resizeBox.y + resizeBox.height / 2 + 20, { steps: 6 });
+    await milkdrop.mouse.up();
+    await expect.poll(async () => (await milkdropState(app)).bounds.width, { timeout: 5000 }).toBe(beforeResize.width + 40);
+    await expect.poll(async () => (await milkdropState(app)).bounds.height, { timeout: 5000 }).toBe(beforeResize.height + 20);
+
+    const display = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().bounds);
+    await milkdrop.locator('#milkdrop-canvas-container').dblclick();
+    await expect.poll(async () => (await milkdropState(app)).fullscreen, { timeout: 5000 }).toBe(true);
+    await expect(milkdrop.locator('#milkdrop-window')).toHaveClass(/fullscreen/);
+    const fullscreenBounds = (await milkdropState(app)).bounds;
+    assert.ok(
+      fullscreenBounds.width >= display.width - 2 && fullscreenBounds.height >= display.height - 2,
+      'Fullscreen covers the current monitor',
+    );
+    const fullscreenCanvas = await milkdrop.locator('#milkdrop-canvas').evaluate((canvas) => ({
+      width: canvas.width,
+      height: canvas.height,
+    }));
+    assert.ok(fullscreenCanvas.width > 256, 'Fullscreen canvas grows to the display');
+    await expect.poll(() => milkdrop.locator('#milkdrop-canvas').evaluate((canvas) => canvas.width), { timeout: 5000 }).toBeGreaterThan(256);
+    await milkdrop.screenshot({ path: path.join(screenshots, 'milkdrop-fullscreen.png') });
+
+    await milkdrop.locator('#milkdrop-canvas-container').dblclick();
+    await expect.poll(async () => (await milkdropState(app)).fullscreen, { timeout: 5000 }).toBe(false);
+    await expect(milkdrop.locator('#milkdrop-window')).not.toHaveClass(/fullscreen/);
+    await expect.poll(async () => (await milkdropState(app)).bounds.width, { timeout: 5000 }).toBe(beforeResize.width + 40);
+
+    await milkdrop.locator('#milkdrop-close').click();
+    await expect.poll(async () => (await milkdropState(app)).visible, { timeout: 5000 }).toBe(false);
+
     await equalizer.locator('#presets').click();
     await equalizer.locator('#preset-menu button', { hasText: 'ROCK' }).click();
     await expect(equalizer.locator('#band-60')).toHaveAttribute('aria-valuenow', '4.8');
@@ -340,6 +413,8 @@ async function applicationWindows(app) {
     console.log('PASS: Recursive IPC import read two real MP3 files and their ID3 metadata');
     console.log('PASS: Web Audio decoded and played MP3; position advanced, pause/resume/stop worked');
     console.log('PASS: Next-track, EQ presets/toggles, window visibility, and playlist management worked');
+    console.log('PASS: Milkdrop loaded bundled presets and rendered frames from the live audio feed');
+    console.log('PASS: Milkdrop uses the skinned GenWindow, resizes, closes, and double-clicks to fullscreen on its display');
     console.log(`PASS: ${bundledSkins.length} distinct offline skins applied to every window and the native About modal opened/closed`);
     console.log('PASS: Two playlists, both tracks, and the selected skin survived an application restart');
     console.log('PASS: Import Skin is absent and a deleted imported-skin preference falls back to Base');

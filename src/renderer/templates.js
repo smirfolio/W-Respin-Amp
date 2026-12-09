@@ -183,22 +183,46 @@ export function playlistTemplate() {
     </section>`;
 }
 
+function genTitleLetters(title) {
+  return title.split('').map((letter) => {
+    const glyph = letter === ' ' ? 'space' : letter.toLowerCase();
+    return `<div class="draggable gen-text-letter gen-text-${glyph}"></div>`;
+  }).join('');
+}
+
 export function milkdropTemplate() {
   return `
-    <section id="milkdrop-window" class="window selected" aria-label="Milkdrop visualization">
-      <div id="milkdrop-title-bar" class="title-bar">
-        <button id="milkdrop-close" aria-label="Close Milkdrop" title="Close"></button>
+    <section id="milkdrop-window" class="gen-window window selected" aria-label="Milkdrop visualization">
+      <div class="gen-top title-bar draggable">
+        <div class="gen-top-left draggable"></div>
+        <div class="gen-top-left-fill draggable"></div>
+        <div class="gen-top-left-end draggable"></div>
+        <div class="gen-top-title draggable">${genTitleLetters('Milkdrop')}</div>
+        <div class="gen-top-right-end draggable"></div>
+        <div class="gen-top-right-fill draggable"></div>
+        <div class="gen-top-right draggable">
+          <button id="milkdrop-close" class="gen-close" aria-label="Close Milkdrop" title="Close"></button>
+        </div>
       </div>
-      <div id="milkdrop-canvas-container">
-        <canvas id="milkdrop-canvas" aria-hidden="true"></canvas>
+      <div class="gen-middle">
+        <div class="gen-middle-left draggable"><div class="gen-middle-left-bottom draggable"></div></div>
+        <div id="milkdrop-canvas-container" class="gen-middle-center">
+          <canvas id="milkdrop-canvas" aria-hidden="true"></canvas>
+          <div id="milkdrop-preset-overlay" class="milkdrop-overlay" hidden></div>
+          <div id="milkdrop-status" class="milkdrop-status" hidden></div>
+        </div>
+        <div class="gen-middle-right draggable"><div class="gen-middle-right-bottom draggable"></div></div>
       </div>
-      <div id="milkdrop-preset-overlay" class="milkdrop-overlay" hidden></div>
+      <div class="gen-bottom draggable">
+        <div class="gen-bottom-left draggable"></div>
+        <div class="gen-bottom-right draggable">
+          <div id="gen-resize-target" class="gen-resize-target" title="Resize Milkdrop window"></div>
+        </div>
+      </div>
       <div id="milkdrop-context-menu" class="pixel-menu" hidden>
         <button id="milkdrop-fullscreen" aria-pressed="false">FULLSCREEN</button>
         <button id="milkdrop-desktop" aria-pressed="false">DESKTOP MODE</button>
         <button id="milkdrop-quit">QUIT</button>
       </div>
-      <div id="milkdrop-status" class="milkdrop-status" hidden></div>
-      <div id="gen-resize-target" class="gen-resize-target" title="Resize Milkdrop window"></div>
     </section>`;
 }
