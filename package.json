@@ -1,0 +1,72 @@
+{
+  "name": "winamp-classic-electron",
+  "version": "1.0.0",
+  "description": "A multiplatform Winamp Classic MP3 player built with Electron and Web Audio",
+  "main": "src/main.cjs",
+  "type": "module",
+  "author": "Winamp Classic contributors",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "test": "node --test tests/*.test.cjs",
+    "test:e2e": "node tests/e2e.cjs",
+    "build:skins": "node scripts/build-skins.mjs",
+    "pack": "npm run build:skins && electron-builder --dir",
+    "build": "npm run build:skins && electron-builder",
+    "build:linux": "npm run build:skins && electron-builder --linux AppImage",
+    "build:win": "npm run build:skins && electron-builder --win nsis",
+    "build:mac": "npm run build:skins && electron-builder --mac dmg zip"
+  },
+  "dependencies": {
+    "butterchurn": "^3.0.0-beta.5",
+    "butterchurn-presets": "^3.0.0-beta.4",
+    "milkdrop-preset-converter": "^0.1.2",
+    "music-metadata": "^13.1.0"
+  },
+  "devDependencies": {
+    "@nktkas/bmp": "^5.0.0",
+    "@playwright/test": "^1.58.2",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "fflate": "^0.8.4",
+    "pngjs": "^7.0.0"
+  },
+  "build": {
+    "appId": "org.winamp.classic.electron",
+    "productName": "Winamp Classic",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/butterchurn/**/*",
+      "node_modules/butterchurn-presets/**/*",
+      "node_modules/milkdrop-preset-converter/**/*"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.music"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

@@ -1,0 +1,460 @@
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+#webamp {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: scale(var(--winamp-scale, 2));
+  transform-origin: top left;
+  color: var(--skin-normal, #00ff00);
+  font-family: Arial, sans-serif;
+  -webkit-font-smoothing: none;
+}
+
+#webamp * { box-sizing: content-box; }
+#webamp *:focus { outline: 0; }
+#webamp button {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+#webamp button:focus-visible,
+#webamp [role="slider"]:focus-visible {
+  outline: 1px dotted var(--skin-normal, #00ff00);
+  outline-offset: -1px;
+}
+#webamp input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: default;
+}
+#webamp input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+#webamp input[type="range"]::-webkit-slider-runnable-track { background: none; border: 0; }
+#webamp input[type="range"]::-moz-range-track { background: none; border: 0; }
+#webamp input[type="range"]::-moz-range-thumb { border: none; border-radius: 0; }
+#webamp .window {
+  position: absolute;
+  image-rendering: pixelated;
+  -webkit-transform: translateZ(0);
+}
+#webamp .title-bar { -webkit-app-region: no-drag; }
+#webamp .character {
+  display: inline-block;
+  vertical-align: top;
+  width: 5px;
+  height: 6px;
+  flex: 0 0 5px;
+  text-indent: -9999px;
+}
+#webamp .bitmap-text {
+  display: flex;
+  height: 6px;
+  white-space: nowrap;
+}
+#webamp #track-title {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  will-change: transform;
+}
+#webamp #main-window #visualizer { width: 76px; height: 16px; }
+#webamp #kbps, #webamp #khz { position: absolute; }
+#webamp #volume input { cursor: var(--cursor-volume, url('../../assets/skin/VOLBAL.CUR')), ew-resize; }
+#webamp #balance { cursor: var(--cursor-volume, url('../../assets/skin/VOLBAL.CUR')), ew-resize; }
+#webamp #position { cursor: var(--cursor-position, url('../../assets/skin/POSBAR.CUR')), ew-resize; }
+#webamp #time { cursor: pointer; }
+
+/* Equalizer controls use the original 28-frame slider atlas. */
+#webamp .band {
+  width: 14px;
+  height: 63px;
+  cursor: var(--cursor-eq, url('../../assets/skin/EQSLID.CUR')), ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+#webamp .band .slider-handle {
+  position: relative;
+  width: 11px;
+  height: 11px;
+  margin-left: 1px;
+  pointer-events: none;
+}
+#webamp #plus12db, #webamp #zerodb, #webamp #minus12db { border: 0; padding: 0; background: none; }
+#webamp #eqGraph { image-rendering: pixelated; }
+#webamp #equalizer-window.shade > :not(.equalizer-top) { display: none; }
+
+/* The playlist remains at native Winamp's 13px row rhythm. */
+#webamp #playlist-window { width: 100%; height: 100%; background: var(--skin-background, #000); }
+#webamp .playlist-middle-center { position: relative; background: var(--skin-background, #000); }
+#webamp #playlist-viewport {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  outline: none;
+}
+#webamp #playlist-viewport::-webkit-scrollbar { display: none; }
+#webamp .track-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  height: 13px;
+  line-height: 13px;
+  font-family: var(--skin-font, Arial), sans-serif;
+  font-size: 9px;
+  letter-spacing: .5px;
+  color: var(--skin-normal, #00ff00);
+  user-select: none;
+  cursor: default;
+}
+#webamp .track-row.current { color: var(--skin-current, #fff); }
+#webamp .track-row.selected { background: var(--skin-selected, #0000c6); }
+#webamp .track-row.drag-over { box-shadow: inset 0 1px var(--skin-current, #fff); }
+#webamp .track-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-left: 1px;
+}
+#webamp .track-duration { padding: 0 3px 0 5px; text-align: right; }
+#webamp .playlist-middle-right { -webkit-app-region: no-drag; }
+#webamp .playlist-scrollbar-handle {
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 8px;
+  height: 18px;
+  z-index: 2;
+  cursor: var(--cursor-playlist-scroll, url('../../assets/skin/PVSCROLL.CUR')), ns-resize;
+}
+#webamp .playlist-menu { z-index: 20; -webkit-app-region: no-drag; }
+#webamp .playlist-menu ul { z-index: 21; }
+#webamp .playlist-menu.selected li { display: block; }
+#webamp .playlist-menu li > button { display: block; width: 100%; height: 100%; }
+#webamp .playlist-menu .extra-item { height: 16px; }
+#webamp .text-menu-item {
+  background: var(--skin-background, #000) !important;
+  color: var(--skin-normal, #00ff00);
+  font-size: 8px !important;
+  border: 1px solid #343848 !important;
+  white-space: nowrap;
+}
+#webamp .playlist-running-time-display {
+  width: 138px;
+  color: var(--skin-normal, #00ff00);
+  font-family: var(--skin-font, Arial), sans-serif;
+  font-size: 8px;
+  line-height: 9px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#webamp #playlist-window .mini-time {
+  color: var(--skin-normal, #00ff00);
+  font-size: 7px;
+  line-height: 8px;
+  width: 140px;
+  text-align: center;
+  pointer-events: none;
+}
+#webamp #playlist-analyser { position: absolute; left: 1px; top: 3px; width: 72px; height: 31px; }
+#webamp #playlist-window .playlist-visualizer { display: none; }
+#webamp #playlist-resize-target { -webkit-app-region: resize; cursor: var(--cursor-resize, nwse-resize); }
+
+#webamp .pixel-menu {
+  position: absolute;
+  z-index: 80;
+  min-width: 104px;
+  padding: 3px;
+  background: var(--skin-background, #000);
+  color: var(--skin-normal, #00ff00);
+  border: 1px solid #868c98;
+  box-shadow: 1px 1px 0 #101018;
+  font: 9px/13px Arial, sans-serif;
+  -webkit-app-region: no-drag;
+}
+#webamp .pixel-menu[hidden], #webamp .classic-dialog[hidden], #webamp #playlist-drop-message[hidden] { display: none; }
+#webamp .pixel-menu button {
+  display: block;
+  width: 100%;
+  min-height: 14px;
+  padding: 1px 4px;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 9px;
+}
+#webamp .pixel-menu button:hover, #webamp .pixel-menu button:focus {
+  color: var(--skin-current, #fff);
+  background: var(--skin-selected, #0000c6);
+}
+#webamp .pixel-menu .menu-separator { height: 1px; margin: 3px 0; background: #303640; }
+#webamp .pixel-menu .menu-heading { padding: 2px 4px; color: var(--skin-current, #fff); }
+#webamp .pixel-menu .active-playlist::before { content: '• '; }
+#webamp #preset-menu { left: 103px; top: 31px; width: 108px; }
+#webamp #sort-menu { left: 93px; bottom: 47px; }
+#webamp #playlist-manager { right: 20px; bottom: 48px; width: 154px; max-height: 160px; overflow-y: auto; }
+#webamp #winamp-menu { left: 6px; top: 14px; z-index: 120; min-width: 100px; }
+#webamp #skin-submenu { left: 109px; top: 14px; z-index: 121; min-width: 128px; max-height: 96px; overflow-y: auto; }
+#webamp #menu-skins span { float: right; }
+#webamp #skin-submenu button[aria-checked="true"] { color: var(--skin-current, #fff); }
+
+#webamp .classic-dialog {
+  position: absolute;
+  z-index: 100;
+  left: 24px;
+  top: 44px;
+  width: 225px;
+  padding: 8px;
+  background: var(--skin-background, #15151f);
+  border: 2px outset #868c98;
+  color: var(--skin-normal, #00ff00);
+  font: 10px Arial, sans-serif;
+  -webkit-app-region: no-drag;
+}
+#webamp .classic-dialog .dialog-title { color: var(--skin-current, #fff); margin-bottom: 8px; letter-spacing: 1px; }
+#webamp .classic-dialog input {
+  width: 205px;
+  height: 18px;
+  padding: 1px 4px;
+  background: var(--skin-background, #000);
+  border: 2px inset #868c98;
+  border-radius: 0;
+  color: var(--skin-normal, #00ff00);
+  font: 11px monospace;
+  outline: none;
+}
+#webamp .classic-dialog .dialog-actions { margin-top: 9px; text-align: right; }
+#webamp .classic-dialog .dialog-actions button {
+  min-width: 50px;
+  padding: 3px 8px;
+  margin-left: 5px;
+  border: 2px outset #868c98;
+  background: #292b38;
+  color: var(--skin-current, #fff);
+  font-size: 9px;
+}
+#webamp .classic-dialog .dialog-actions button:active { border-style: inset; }
+#webamp #playlist-drop-message {
+  position: absolute;
+  z-index: 90;
+  inset: 25px 24px 42px 16px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--skin-normal, #00ff00);
+  color: var(--skin-normal, #00ff00);
+  background: var(--skin-background, rgba(0, 0, 0, .88));
+  font: 11px Arial, sans-serif;
+  pointer-events: none;
+}
+
+/* Modal About window. It uses the active skin's title bar and palette. */
+#webamp #about-window {
+  width: 275px;
+  height: 190px;
+  background: var(--skin-background, #000);
+  border: 1px solid #868c98;
+}
+#webamp #about-window #close {
+  position: absolute;
+  left: 264px;
+  top: 3px;
+  width: 9px;
+  height: 9px;
+}
+#webamp .about-content {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  top: 20px;
+  bottom: 7px;
+  color: var(--skin-normal, #00ff00);
+  font: 9px/11px Arial, sans-serif;
+  -webkit-app-region: no-drag;
+}
+#webamp .about-heading {
+  color: var(--skin-current, #fff);
+  font-size: 19px;
+  line-height: 20px;
+  font-weight: bold;
+  letter-spacing: 2px;
+}
+#webamp .about-heading span { color: var(--skin-normal, #00ff00); font-size: 12px; }
+#webamp .about-version { margin-top: 2px; font-size: 8px; }
+#webamp .about-rule { height: 1px; margin: 6px 0; background: var(--skin-normal, #00ff00); opacity: .55; }
+#webamp .about-content p { margin: 5px 0; }
+#webamp .about-skin { color: var(--skin-current, #fff); font-weight: bold; }
+#webamp .about-skin::before { content: 'SKIN: '; }
+#webamp .about-detail { margin-top: 3px; }
+#webamp .about-content .about-credits { margin-top: 5px; font-size: 8px; line-height: 10px; opacity: .85; }
+#webamp #about-ok {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 48px;
+  height: 19px;
+  border: 2px outset #868c98;
+  background: #292b38;
+  color: var(--skin-current, #fff);
+  font-size: 9px;
+}
+#webamp #about-ok:active { border-style: inset; }
+
+/* Milkdrop GenWindow — resizable visualization window with preset overlay. */
+#webamp #milkdrop-window {
+  width: 100%;
+  height: 100%;
+  background: #000;
+  min-width: 160px;
+  min-height: 82px;
+}
+#webamp #milkdrop-title-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 14px;
+  -webkit-app-region: no-drag;
+}
+#webamp #milkdrop-close {
+  position: absolute;
+  right: 0;
+  top: 2px;
+  width: 12px;
+  height: 12px;
+}
+#webamp #milkdrop-canvas-container {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px;
+  bottom: 0;
+  overflow: hidden;
+}
+#webamp #milkdrop-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  image-rendering: pixelated;
+}
+#webamp #milkdrop-preset-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.85);
+  color: #ccc;
+  font: 10px/14px Arial, sans-serif;
+  overflow-y: auto;
+  z-index: 10;
+  padding: 2px 4px;
+}
+#webamp .milkdrop-preset-row {
+  display: block;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  text-align: left;
+  white-space: nowrap;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+#webamp .milkdrop-preset-row:hover {
+  color: #ff5050;
+  background: transparent;
+}
+#webamp #milkdrop-context-menu {
+  position: absolute;
+  z-index: 80;
+  min-width: 120px;
+  padding: 3px;
+  background: #000;
+  color: #0f0;
+  border: 1px solid #868c98;
+  box-shadow: 1px 1px 0 #101018;
+  font: 9px/13px Arial, sans-serif;
+  -webkit-app-region: no-drag;
+}
+#webamp #milkdrop-context-menu button {
+  display: block;
+  width: 100%;
+  min-height: 14px;
+  padding: 1px 4px;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 9px;
+}
+#webamp #milkdrop-context-menu button:hover,
+#webamp #milkdrop-context-menu button:focus {
+  color: #fff;
+  background: #0000c6;
+}
+#webamp #milkdrop-status {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #f00;
+  font: 10px Arial, sans-serif;
+  z-index: 20;
+}
+#webamp .gen-resize-target {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  -webkit-app-region: no-drag;
+  z-index: 5;
+}
+#webamp #milkdrop-window.fullscreen {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 9999;
+}
+#webamp #milkdrop-window.desktop {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: -1;
+  pointer-events: none;
+}
+#webamp #milkdrop-window.desktop #milkdrop-title-bar,
+#webamp #milkdrop-window.desktop .gen-resize-target,
+#webamp #milkdrop-window.desktop #milkdrop-context-menu,
+#webamp #milkdrop-window.desktop #milkdrop-status {
+  display: none;
+}

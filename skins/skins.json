@@ -1,0 +1,38 @@
+[
+  {
+    "id": "base",
+    "name": "Winamp Base 2.91",
+    "file": "base-2.91.wsz",
+    "source": "https://github.com/captbaritone/webamp/tree/master/packages/webamp/assets/skins/base-2.91"
+  },
+  {
+    "id": "winamp5",
+    "name": "Winamp 5 Classified",
+    "file": "Winamp5_Classified_v5.5.wsz",
+    "source": "https://github.com/ryokun6/ryos/blob/main/public/skins/Winamp5_Classified_v5.5.wsz"
+  },
+  {
+    "id": "aqua",
+    "name": "Mac OS X Aqua",
+    "file": "Mac_OS_X_-_Aqua.wsz",
+    "source": "https://github.com/ryokun6/ryos/blob/main/public/skins/Mac_OS_X_-_Aqua.wsz"
+  },
+  {
+    "id": "topaz",
+    "name": "TopazAmp",
+    "file": "TopazAmp.wsz",
+    "source": "https://github.com/ryokun6/ryos/blob/main/public/skins/TopazAmp.wsz"
+  },
+  {
+    "id": "nucleo",
+    "name": "Nucleo NLog v2G",
+    "file": "NucleoNLog.wsz",
+    "source": "https://github.com/ryokun6/ryos/blob/main/public/skins/NucleoNLog.wsz"
+  },
+  {
+    "id": "pipboy2000",
+    "name": "Pip Boy 2000",
+    "file": "PipBoy2000.wsz",
+    "source": "https://github.com/ryokun6/ryos/blob/main/public/skins/PipBoy2000.wsz"
+  }
+]
