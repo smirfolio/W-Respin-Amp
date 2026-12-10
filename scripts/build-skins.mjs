@@ -9,10 +9,12 @@ const outputDirectory = path.join(root, 'assets', 'skins');
 const manifest = JSON.parse(await fs.readFile(path.join(skinsDirectory, 'skins.json'), 'utf8'));
 
 function extractObject(source, declaration, terminator) {
-  const start = source.indexOf(declaration);
-  const end = source.indexOf(terminator, start);
-  if (start < 0 || end < 0) throw new Error(`Cannot locate ${declaration}`);
-  return source.slice(start + declaration.length, end);
+  const normalized = source.replace(/\r\n/g, '\n');
+  const start = normalized.indexOf(declaration);
+  if (start < 0) throw new Error(`Cannot locate ${declaration}`);
+  const end = normalized.indexOf(terminator, start + declaration.length);
+  if (end < 0) throw new Error(`Cannot locate terminator for ${declaration}`);
+  return normalized.slice(start + declaration.length, end);
 }
 
 // These two vendored Webamp files contain data literals, not executable skin code.
