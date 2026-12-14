@@ -2,6 +2,9 @@ import { centeredPresetRange, MILKDROP_CYCLE_MS, MILKDROP_TRANSITION_SECONDS } f
 import { displayTitle } from './bitmap.js';
 
 const TIME_DOMAIN_SAMPLES = 1024;
+// Milkdrop is traditionally a ~30 fps visualizer; rendering it at the display
+// refresh rate only doubles the GPU work for no visible benefit.
+const FRAME_INTERVAL_MS = 1000 / 30;
 
 // IPC can deliver typed arrays as ArrayBuffer views, plain arrays, or
 // serialized objects depending on the Electron version. Normalize them before
@@ -39,6 +42,8 @@ export class MilkdropController {
     this.cycling = true;
     this.overlayOpen = false;
     this.playing = false;
+    this.windowVisible = true;
+    this.windowMinimized = false;
     this.trackId = null;
     this.fullscreen = false;
     this.desktop = false;
@@ -71,6 +76,7 @@ export class MilkdropController {
     });
     this.api.onWindows((windows) => this.windowsChanged(windows));
     this.api.onMilkdropAudio((frame) => this.receiveAudio(frame));
+    document.addEventListener('visibilitychange', () => this.syncRendering());
     await this.initializeVisualizer();
   }
 
@@ -116,7 +122,7 @@ export class MilkdropController {
       this.syncTrack(true);
       if (this.randomize) await this.selectRandomPreset('immediate');
       else await this.selectPreset(0, 'immediate');
-      if (this.playing) this.startRendering();
+      this.syncRendering();
     } catch (error) {
       this.showError(error);
     }
@@ -151,26 +157,37 @@ export class MilkdropController {
   }
 
   playbackChanged(playback) {
-    const wasPlaying = this.playing;
     this.playing = playback?.status === 'play';
     const nextTrack = playback?.trackId || null;
     if (nextTrack !== this.trackId) {
       this.trackId = nextTrack;
       this.syncTrack(true);
     }
-    if (this.playing && !wasPlaying) this.startRendering();
-    if (!this.playing && wasPlaying) this.stopRendering();
+    this.syncRendering();
     this.syncCycle();
+  }
+
+  shouldRender() {
+    return this.playing && this.windowVisible && !this.windowMinimized && !document.hidden;
+  }
+
+  syncRendering() {
+    if (this.shouldRender()) this.startRendering();
+    else this.stopRendering();
   }
 
   startRendering() {
     if (!this.visualizer || this.frameRequest !== null) return;
-    const loop = () => {
+    let lastFrame = 0;
+    const loop = (now) => {
       this.frameRequest = null;
-      if (!this.playing || !this.visualizer) return;
-      this.visualizer.render({ audioLevels: this.audioLevels });
-      this.renderFrames += 1;
-      this.root.dataset.renderFrames = String(this.renderFrames);
+      if (!this.shouldRender() || !this.visualizer) return;
+      if (now - lastFrame >= FRAME_INTERVAL_MS - 1) {
+        lastFrame = now;
+        this.visualizer.render({ audioLevels: this.audioLevels });
+        this.renderFrames += 1;
+        this.root.dataset.renderFrames = String(this.renderFrames);
+      }
       this.frameRequest = requestAnimationFrame(loop);
     };
     this.frameRequest = requestAnimationFrame(loop);
@@ -481,6 +498,8 @@ export class MilkdropController {
 
   windowsChanged(windows) {
     const state = windows.milkdrop;
+    this.windowVisible = state?.visible !== false;
+    this.windowMinimized = Boolean(state?.minimized);
     this.fullscreen = Boolean(state?.fullscreen);
     this.desktop = Boolean(state?.desktop);
     this.window.classList.toggle('selected', Boolean(state?.focused ?? true));
@@ -491,6 +510,7 @@ export class MilkdropController {
     const desktopButton = document.getElementById('milkdrop-desktop');
     desktopButton.setAttribute('aria-checked', String(this.desktop));
     desktopButton.classList.toggle('checked', this.desktop);
+    this.syncRendering();
   }
 
   showError(error) {

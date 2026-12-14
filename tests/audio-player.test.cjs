@@ -74,6 +74,7 @@ class FakeAudioContext {
   async decodeAudioData() {
     return { duration: 30, sampleRate: 48000, numberOfChannels: 2 };
   }
+  async suspend() { this.state = 'suspended'; }
   async close() { this.state = 'closed'; }
 }
 

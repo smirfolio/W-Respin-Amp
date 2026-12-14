@@ -50,10 +50,11 @@ export class AudioPlayer {
     this.generation = 0;
     this.startPromise = null;
     this.startGeneration = -1;
+    this.timeBuffers = null;
     this.settings = null;
   }
 
-  async ensureContext() {
+  async ensureContext(resume = true) {
     if (!this.context) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) throw new Error('Web Audio is unavailable');
@@ -83,8 +84,21 @@ export class AudioPlayer {
       this.analyser.connect(this.context.destination);
       if (this.settings) this.applySettings(this.settings);
     }
-    if (this.context.state === 'suspended') await this.context.resume();
+    if (resume) {
+      // A pause can still be in flight; wait for it so a quick pause/play pair
+      // does not leave the graph suspended.
+      if (this.contextSuspending) await this.contextSuspending;
+      if (this.context.state === 'suspended') await this.context.resume();
+    }
     return this.context;
+  }
+
+  // Suspend the AudioContext when nothing is playing. A running context keeps
+  // the system audio service awake feeding silence, which costs CPU even when
+  // the player is idle.
+  suspend() {
+    if (!this.context || this.context.state !== 'running' || this.status === 'play') return;
+    this.contextSuspending = this.context.suspend().catch(() => {});
   }
 
   applySettings(settings, track = this.track) {
@@ -131,9 +145,12 @@ export class AudioPlayer {
     this.offset = 0;
     this.status = track ? 'loading' : 'stop';
     this.emit();
-    if (!track) return;
+    if (!track) {
+      this.suspend();
+      return;
+    }
     try {
-      const context = await this.ensureContext();
+      const context = await this.ensureContext(false);
       const bytes = await this.api.readTrack(track.path);
       const buffer = await context.decodeAudioData(bytes);
       if (generation !== this.generation) return;
@@ -149,10 +166,12 @@ export class AudioPlayer {
       this.applySettings(this.settings || {}, this.track);
       this.emit();
       if (autoplay) await this.play();
+      else this.suspend();
     } catch (error) {
       if (generation !== this.generation) return;
       this.status = 'stop';
       this.emit();
+      this.suspend();
       this.onError(new Error(`Could not decode ${track.path.split(/[\\/]/).pop()}: ${error.message}`));
     }
   }
@@ -194,6 +213,7 @@ export class AudioPlayer {
           this.status = 'stop';
           source.disconnect();
           this.emit();
+          this.suspend();
           this.onEnded();
         };
         this.source = source;
@@ -229,6 +249,7 @@ export class AudioPlayer {
       this.stopSource();
       this.status = 'pause';
       this.emit();
+      this.suspend();
       return;
     }
     if (this.status !== 'play') return;
@@ -236,6 +257,7 @@ export class AudioPlayer {
     this.stopSource();
     this.status = 'pause';
     this.emit();
+    this.suspend();
   }
 
   stop() {
@@ -244,6 +266,7 @@ export class AudioPlayer {
     this.offset = 0;
     this.status = 'stop';
     this.emit();
+    this.suspend();
   }
 
   async seek(seconds) {
@@ -265,11 +288,18 @@ export class AudioPlayer {
 
   getTimeData() {
     if (!this.analyser || this.status !== 'play') return null;
-    // Butterchurn consumes 1024 time-domain samples per channel.
+    // Butterchurn consumes 1024 time-domain samples per channel. Reuse the
+    // scratch buffers instead of allocating 3 KB every 100 ms.
     const size = this.analyser.fftSize;
-    const timeByteArray = new Uint8Array(size);
-    const timeByteArrayL = new Uint8Array(size);
-    const timeByteArrayR = new Uint8Array(size);
+    if (!this.timeBuffers || this.timeBuffers.size !== size) {
+      this.timeBuffers = {
+        size,
+        timeByteArray: new Uint8Array(size),
+        timeByteArrayL: new Uint8Array(size),
+        timeByteArrayR: new Uint8Array(size),
+      };
+    }
+    const { timeByteArray, timeByteArrayL, timeByteArrayR } = this.timeBuffers;
     this.analyser.getByteTimeDomainData(timeByteArray);
     // For stereo, we'd need separate channel data; for now duplicate
     timeByteArrayL.set(timeByteArray);

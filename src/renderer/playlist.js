@@ -14,6 +14,9 @@ export class PlaylistController {
     this.handle = document.getElementById('playlist-scrollbar-handle');
     this.manager = document.getElementById('playlist-manager');
     this.sortMenu = document.getElementById('sort-menu');
+    this.lastPlaybackTrackId = undefined;
+    this.lastRunningTime = '';
+    this.lastAnalyserKey = null;
   }
 
   init() {
@@ -248,6 +251,8 @@ export class PlaylistController {
     });
     this.viewport.replaceChildren(fragment);
     this.viewport.setAttribute('aria-rowcount', String(tracks.length));
+    // Rows are brand new, so the cached playback state must be re-applied.
+    this.lastPlaybackTrackId = undefined;
     this.renderSelection();
     this.renderPlayback();
     requestAnimationFrame(() => this.updateScrollbar());
@@ -280,12 +285,19 @@ export class PlaylistController {
   }
 
   renderPlayback() {
-    this.viewport.querySelectorAll('.track-row').forEach((row) => {
-      row.classList.toggle('current', row.dataset.trackId === this.playback.trackId);
-    });
+    if (this.playback.trackId !== this.lastPlaybackTrackId) {
+      this.lastPlaybackTrackId = this.playback.trackId;
+      this.viewport.querySelectorAll('.track-row').forEach((row) => {
+        row.classList.toggle('current', row.dataset.trackId === this.playback.trackId);
+      });
+    }
     const total = this.tracks().reduce((sum, track) => sum + (track.duration || 0), 0);
-    document.getElementById('playlist-running-time').textContent = `${formatTime(this.playback.currentTime)}/${formatTime(total)}`;
-    document.getElementById('playlist-mini-time').textContent = formatTime(this.playback.currentTime);
+    const running = `${formatTime(this.playback.currentTime)}/${formatTime(total)}`;
+    if (running !== this.lastRunningTime) {
+      this.lastRunningTime = running;
+      document.getElementById('playlist-running-time').textContent = running;
+      document.getElementById('playlist-mini-time').textContent = formatTime(this.playback.currentTime);
+    }
     this.drawAnalyser(this.playback.levels);
   }
 
@@ -426,6 +438,10 @@ export class PlaylistController {
 
   drawAnalyser(levels) {
     const canvas = document.getElementById('playlist-analyser');
+    if (!canvas) return;
+    const key = Array.isArray(levels) ? levels.join(',') : '';
+    if (key === this.lastAnalyserKey) return;
+    this.lastAnalyserKey = key;
     const context = canvas.getContext('2d');
     context.clearRect(0, 0, canvas.width, canvas.height);
     if (!Array.isArray(levels)) return;

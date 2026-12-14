@@ -23,8 +23,10 @@ export function setDigits(elements, seconds, remaining = false, duration = 0) {
   const secs = value % 60;
   const digits = [Math.floor(minutes / 10), minutes % 10, Math.floor(secs / 10), secs % 10];
   elements.forEach((element, index) => {
+    const digit = String(digits[index]);
+    if (element.textContent === digit) return;
     element.className = `digit digit-${digits[index]}`;
-    element.textContent = String(digits[index]);
+    element.textContent = digit;
   });
 }
 

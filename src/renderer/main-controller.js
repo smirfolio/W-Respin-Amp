@@ -3,6 +3,10 @@ import { bitmapText, displayTitle, formatTime, setDigits } from './bitmap.js';
 import { SKINS } from './skins.js';
 
 const ACTIVE_CLASS = 'winamp-active';
+const TICK_INTERVAL_MS = 100;
+// The spectrum analyser and marquee do not need a 60 Hz refresh; halving the
+// frame rate halves the raster and compositing work while a track plays.
+const FRAME_INTERVAL_MS = 1000 / 30;
 
 function activeButton(button) {
   button.addEventListener('pointerdown', () => button.classList.add(ACTIVE_CLASS));
@@ -20,8 +24,19 @@ export class MainController {
     this.seeking = false;
     this.pendingSettings = {};
     this.marqueeOffset = 0;
+    this.marqueeRenderedOffset = null;
+    this.titleWidth = 0;
+    this.titleOverflow = false;
     this.lastFrame = performance.now();
     this.peaks = new Array(19).fill(0);
+    this.zeroLevels = new Array(19).fill(0);
+    this.lastSignature = '';
+    this.animation = null;
+    this.analyserCleared = true;
+    this.minimized = false;
+    this.renderedStatus = null;
+    this.renderedTrackId = null;
+    this.positionLabel = null;
     this.playback = { status: 'stop', currentTime: 0, duration: 0, trackId: null };
     this.audio = new AudioPlayer(api, {
       onChange: (playback) => this.playbackChanged(playback),
@@ -93,11 +108,15 @@ export class MainController {
     const track = this.initialTrack();
     if (track) await this.audio.load(track, false);
     else this.render();
-    this.timer = window.setInterval(() => this.tick(), 100);
-    this.animation = requestAnimationFrame((time) => this.animate(time));
+    this.timer = window.setInterval(() => this.tick(), TICK_INTERVAL_MS);
+    // The animation frame loop only runs while a track is playing. When the
+    // player is stopped or paused the marquee is advanced by the 10 Hz timer,
+    // so an idle player never forces Chromium to composite at 60 Hz.
+    this.syncAnimation();
+    document.addEventListener('visibilitychange', () => this.syncAnimation());
     window.addEventListener('beforeunload', () => {
       clearInterval(this.timer);
-      cancelAnimationFrame(this.animation);
+      this.stopAnimation();
       this.audio.destroy();
     });
   }
@@ -183,13 +202,22 @@ export class MainController {
   }
 
   tick() {
-    this.playback = this.audio.snapshot();
+    const playback = this.audio.snapshot();
+    const playing = playback.status === 'play';
+    this.playback = playback;
     this.renderTime();
     if (!this.seeking) this.renderPosition();
-    this.api.sendPlayback({ ...this.playback, levels: this.audio.getLevels(19) });
-    const milkdropAudio = this.audio.getTimeData();
-    if (milkdropAudio) {
-      this.api.sendMilkdropAudio(milkdropAudio);
+    if (!playing && !document.hidden && !this.minimized) this.advanceMarquee(TICK_INTERVAL_MS);
+    // While playing the analyser and the other windows need a steady 10 Hz
+    // feed. Otherwise only notify them when something they display changed,
+    // which keeps a stopped player silent on the IPC bus.
+    const signature = `${playback.status}|${playback.trackId}|${Math.floor(playback.currentTime)}|${Math.round(playback.duration)}`;
+    if (!playing && signature === this.lastSignature) return;
+    this.lastSignature = signature;
+    this.api.sendPlayback({ ...playback, levels: playing ? this.audio.getLevels(19) : this.zeroLevels });
+    if (playing) {
+      const milkdropAudio = this.audio.getTimeData();
+      if (milkdropAudio) this.api.sendMilkdropAudio(milkdropAudio);
     }
   }
 
@@ -198,21 +226,33 @@ export class MainController {
     this.renderPosition();
     this.renderTrack();
     this.renderSettings();
+    this.syncAnimation();
   }
 
   renderTime() {
-    this.root.dataset.status = this.playback.status;
-    this.root.dataset.trackId = this.playback.trackId || '';
-    for (const status of ['play', 'pause', 'stop', 'loading']) this.root.classList.remove(status);
-    this.root.classList.add(this.playback.status === 'loading' ? 'stop' : this.playback.status);
+    const status = this.playback.status;
+    const trackId = this.playback.trackId || '';
+    if (this.renderedStatus !== status || this.renderedTrackId !== trackId) {
+      this.renderedStatus = status;
+      this.renderedTrackId = trackId;
+      this.root.dataset.status = status;
+      this.root.dataset.trackId = trackId;
+      for (const name of ['play', 'pause', 'stop', 'loading']) this.root.classList.remove(name);
+      this.root.classList.add(status === 'loading' ? 'stop' : status);
+    }
     this.elements.time.classList.toggle('countdown', this.countdown);
     setDigits(this.digits, this.playback.currentTime, this.countdown, this.playback.duration);
   }
 
   renderPosition() {
     const ratio = this.playback.duration > 0 ? this.playback.currentTime / this.playback.duration : 0;
-    this.elements.position.value = String(Math.round(ratio * 1000));
-    this.elements.position.setAttribute('aria-valuetext', `${formatTime(this.playback.currentTime)} of ${formatTime(this.playback.duration)}`);
+    const value = String(Math.round(ratio * 1000));
+    if (this.elements.position.value !== value) this.elements.position.value = value;
+    const label = `${formatTime(this.playback.currentTime)} of ${formatTime(this.playback.duration)}`;
+    if (this.positionLabel !== label) {
+      this.positionLabel = label;
+      this.elements.position.setAttribute('aria-valuetext', label);
+    }
   }
 
   renderTrack() {
@@ -223,6 +263,10 @@ export class MainController {
       ? `${index + 1}. ${displayTitle(track)} (${formatTime(this.playback.duration || track.duration)}) *** `
       : 'W-Respin-Amp';
     bitmapText(this.elements['track-title'], title);
+    this.titleWidth = this.elements['track-title'].scrollWidth;
+    this.titleOverflow = this.titleWidth > 154;
+    this.marqueeRenderedOffset = null;
+    if (!this.titleOverflow) this.advanceMarquee(0);
     this.elements.marquee.title = track ? `${displayTitle(track)}\n${track.path}` : 'W-Respin-Amp';
     bitmapText(this.elements.kbps, track ? String(Math.round(this.playback.bitrate || track.bitrate || 0)).padStart(3, ' ') : '');
     bitmapText(this.elements.khz, track ? String(Math.round((this.playback.sampleRate || track.sampleRate || 0) / 1000)).padStart(2, ' ') : '');
@@ -278,12 +322,14 @@ export class MainController {
 
   windowsChanged(windows) {
     const state = windows.main;
+    this.minimized = Boolean(state?.minimized);
     document.getElementById('main-window').classList.toggle('selected', Boolean(state?.focused ?? true));
     document.getElementById('main-window').classList.toggle('shade', Boolean(state?.shade));
     this.root.classList.toggle('shade', Boolean(state?.shade));
     if (state?.shade) this.closeWinampMenu();
     this.elements['equalizer-button'].classList.toggle('selected', Boolean(windows.equalizer?.visible));
     this.elements['playlist-button'].classList.toggle('selected', Boolean(windows.playlist?.visible));
+    this.syncAnimation();
   }
 
   async control(command) {
@@ -367,24 +413,76 @@ export class MainController {
     else if (event.key === 'ArrowDown') { event.preventDefault(); this.control({ type: 'volume', delta: -5 }); }
   }
 
-  animate(now) {
-    const delta = Math.min(100, now - this.lastFrame);
-    this.lastFrame = now;
-    const title = this.elements['track-title'];
-    const width = title.scrollWidth;
-    if (width > 154) {
-      this.marqueeOffset += delta * 0.025;
-      if (this.marqueeOffset > width + 25) this.marqueeOffset = -154;
-      title.style.transform = `translateX(${-Math.floor(this.marqueeOffset)}px)`;
+  syncAnimation() {
+    const playing = this.playback.status === 'play';
+    if (playing && !document.hidden && !this.minimized) {
+      this.startAnimation();
     } else {
-      this.marqueeOffset = 0;
-      title.style.transform = 'translateX(0)';
+      this.stopAnimation();
+      if (!playing) this.clearAnalyser();
     }
-    this.drawAnalyser();
+  }
+
+  startAnimation() {
+    if (this.animation !== null) return;
+    this.lastFrame = performance.now();
     this.animation = requestAnimationFrame((time) => this.animate(time));
   }
 
+  stopAnimation() {
+    if (this.animation === null) return;
+    cancelAnimationFrame(this.animation);
+    this.animation = null;
+  }
+
+  advanceMarquee(delta) {
+    const title = this.elements['track-title'];
+    if (!title) return;
+    if (!this.titleOverflow) {
+      if (this.marqueeOffset !== 0) {
+        this.marqueeOffset = 0;
+        title.style.transform = 'translateX(0)';
+        this.marqueeRenderedOffset = 0;
+      }
+      return;
+    }
+    this.marqueeOffset += delta * 0.025;
+    if (this.marqueeOffset > this.titleWidth + 25) this.marqueeOffset = -154;
+    const offset = -Math.floor(this.marqueeOffset);
+    if (offset !== this.marqueeRenderedOffset) {
+      this.marqueeRenderedOffset = offset;
+      title.style.transform = `translateX(${offset}px)`;
+    }
+  }
+
+  animate(now) {
+    if (now - this.lastFrame >= FRAME_INTERVAL_MS - 1) {
+      const delta = Math.min(100, now - this.lastFrame);
+      this.lastFrame = now;
+      this.advanceMarquee(delta);
+      this.drawAnalyser();
+    }
+    if (this.playback.status === 'play' && !document.hidden && !this.minimized) {
+      this.animation = requestAnimationFrame((time) => this.animate(time));
+    } else {
+      this.animation = null;
+    }
+  }
+
+  clearAnalyser() {
+    if (this.analyserCleared) return;
+    const canvas = this.elements.visualizer;
+    if (!canvas) return;
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    this.peaks.fill(0);
+    this.analyserCleared = true;
+  }
+
   drawAnalyser() {
+    const canvas = this.elements.visualizer;
+    if (!canvas) return;
+    const data = this.audio.getFrequencyData();
+    if (!data) return;
     if (this.paletteSkin !== this.root.dataset.skin) {
       const styles = getComputedStyle(this.root);
       this.paletteSkin = this.root.dataset.skin;
@@ -396,10 +494,9 @@ export class MainController {
         peak: styles.getPropertyValue('--vis-23').trim() || '#969696',
       };
     }
-    const canvas = this.elements.visualizer;
     const context = canvas.getContext('2d');
     context.clearRect(0, 0, 76, 16);
-    const data = this.audio.getFrequencyData();
+    this.analyserCleared = false;
     for (let band = 0; band < 19; band += 1) {
       const dataIndex = Math.min((data?.length || 1) - 1, Math.floor((band / 19) ** 1.7 * (data?.length || 1) * 0.72));
       const value = data ? data[dataIndex] / 255 : 0;

@@ -50,6 +50,7 @@ function windowState() {
     const size = intendedSizes.get(name);
     const base = {
       visible: Boolean(window && !window.isDestroyed() && window.isVisible()),
+      minimized: Boolean(window && !window.isDestroyed() && window.isMinimized()),
       focused: Boolean(window && !window.isDestroyed() && window.isFocused()),
       shade: shades[name],
       width: size?.width || 0,
@@ -141,7 +142,10 @@ function createWindow(type) {
       sandbox: true,
       devTools: true,
       spellcheck: false,
-      backgroundThrottling: false,
+      // The main window owns audio playback and the playback broadcast, so it
+      // keeps its timers running while hidden or minimized. The auxiliary
+      // windows are throttled by Chromium whenever they are not visible.
+      backgroundThrottling: type === 'main',
     },
   });
   if (playlist) {
@@ -171,6 +175,8 @@ function createWindow(type) {
   window.on('blur', broadcastWindows);
   window.on('show', broadcastWindows);
   window.on('hide', broadcastWindows);
+  window.on('minimize', broadcastWindows);
+  window.on('restore', broadcastWindows);
   window.on('move', () => docking.handleMove(type));
   window.on('resize', () => {
     if (type === 'milkdrop') captureWindowShape(type);
@@ -442,7 +448,6 @@ function showAbout() {
       sandbox: true,
       devTools: true,
       spellcheck: false,
-      backgroundThrottling: false,
     },
   });
   aboutWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { window: 'about' } });
