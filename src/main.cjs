@@ -2,7 +2,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { app, BrowserWindow, ipcMain, dialog, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, shell, nativeImage } = require('electron');
 const { LibraryStore } = require('./library-store.cjs');
 const { WindowDocking } = require('./window-docking.cjs');
 const { loadMilkdropScripts } = require('./milkdrop-scripts.cjs');
@@ -29,6 +29,19 @@ const docking = new WindowDocking(windows, 20, (id, bounds) => {
 const shades = { main: false, equalizer: false, playlist: false };
 const restoreSizes = new Map();
 const SHAPE_EDGE_PADDING = 2;
+// Linux window managers do not read the icon from an AppImage bundle, so the
+// icon must also be attached to every window at runtime. Native window APIs
+// cannot read inside app.asar, so packaged builds use the copy from
+// extraResources (resources/icon.png). Chromium publishes _NET_WM_ICON in one
+// X11 request, which caps the usable icon size; 128x128 fits comfortably.
+const APP_ICON_SOURCE = (() => {
+  const source = app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.png')
+    : path.join(__dirname, '..', 'assets', 'RespW.png');
+  const image = nativeImage.createFromPath(source);
+  return image.isEmpty() ? undefined : image;
+})();
+const APP_ICON = APP_ICON_SOURCE?.resize({ width: 128, height: 128, quality: 'best' });
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('force-device-scale-factor', '0.75');
@@ -133,6 +146,7 @@ function createWindow(type) {
     autoHideMenuBar: true,
     hasShadow: false,
     backgroundColor: '#000000',
+    icon: APP_ICON,
     skipTaskbar: type !== 'main',
     title: playlist ? 'W-Respin-Amp Playlist' : type === 'equalizer' ? 'W-Respin-Amp Equalizer' : type === 'milkdrop' ? 'Milkdrop Visualization' : 'W-Respin-Amp',
     webPreferences: {
@@ -440,6 +454,7 @@ function showAbout() {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#000000',
+    icon: APP_ICON,
     title: 'About Winamp Classic',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

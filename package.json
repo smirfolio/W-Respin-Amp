@@ -6,17 +6,19 @@
   "type": "module",
   "author": "Samir Ben Sghaier",
   "license": "MIT",
+  "desktopName": "w-respin-amp.desktop",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
     "test": "node --test tests/*.test.cjs",
     "test:e2e": "node tests/e2e.cjs",
     "build:skins": "node scripts/build-skins.mjs",
-    "pack": "npm run build:skins && electron-builder --dir",
-    "build": "npm run build:skins && electron-builder",
-    "build:linux": "npm run build:skins && electron-builder --linux AppImage",
-    "build:win": "npm run build:skins && electron-builder --win nsis",
-    "build:mac": "npm run build:skins && electron-builder --mac dmg zip"
+    "build:icons": "node scripts/build-icons.mjs",
+    "pack": "npm run build:skins && npm run build:icons && electron-builder --dir",
+    "build": "npm run build:skins && npm run build:icons && electron-builder",
+    "build:linux": "npm run build:skins && npm run build:icons && electron-builder --linux AppImage",
+    "build:win": "npm run build:skins && npm run build:icons && electron-builder --win nsis",
+    "build:mac": "npm run build:skins && npm run build:icons && electron-builder --mac dmg zip"
   },
   "dependencies": {
     "butterchurn": "^3.0.0-beta.5",
@@ -41,6 +43,12 @@
       "package.json"
     ],
     "asar": true,
+    "extraResources": [
+      {
+        "from": "assets/RespW.png",
+        "to": "icon.png"
+      }
+    ],
     "asarUnpack": [
       "node_modules/butterchurn/**/*",
       "node_modules/butterchurn-presets/**/*",
@@ -50,23 +58,30 @@
       "target": [
         "AppImage"
       ],
-      "category": "AudioVideo"
+      "category": "AudioVideo",
+      "icon": "build/icons",
+      "syncDesktopName": true
     },
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "assets/RespW.png"
     },
     "mac": {
       "target": [
         "dmg",
         "zip"
       ],
-      "category": "public.app-category.music"
+      "category": "public.app-category.music",
+      "icon": "assets/RespW.png"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "W-Respin-Amp",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     }
   }
 }
