@@ -43,7 +43,7 @@ async function readDigits(main) {
 
 async function nativeBounds(app) {
   return app.evaluate(({ BrowserWindow }) => {
-    const names = { Winamp: 'main', 'W-Respin-Amp Equalizer': 'equalizer', 'W-Respin-Amp Playlist': 'playlist', 'Milkdrop Visualization': 'milkdrop' };
+    const names = { 'W-Respin-Amp': 'main', 'W-Respin-Amp Equalizer': 'equalizer', 'W-Respin-Amp Playlist': 'playlist', 'Milkdrop Visualization': 'milkdrop' };
     return Object.fromEntries(BrowserWindow.getAllWindows().flatMap((window) => {
       const name = names[window.getTitle()];
       return name ? [[name, window.getBounds()]] : [];
