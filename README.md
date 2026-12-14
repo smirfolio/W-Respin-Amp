@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/RespW.png" alt="W-Respin-Amp logo" width="200">
+</p>
+
 # W-Respin-Amp
 
 ## Why This Project Exists
