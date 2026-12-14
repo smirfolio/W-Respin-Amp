@@ -2,10 +2,12 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
+const { execFile } = require('node:child_process');
 const { app, BrowserWindow, ipcMain, dialog, screen, shell, nativeImage } = require('electron');
 const { LibraryStore } = require('./library-store.cjs');
 const { WindowDocking } = require('./window-docking.cjs');
 const { loadMilkdropScripts } = require('./milkdrop-scripts.cjs');
+const { syncLinuxShortcut } = require('./linux-shortcut.cjs');
 const bundledSkins = require('../assets/skins/manifest.json');
 const { displayTitle, formatTime } = require('./library-utils.cjs');
 
@@ -42,6 +44,37 @@ const APP_ICON_SOURCE = (() => {
   return image.isEmpty() ? undefined : image;
 })();
 const APP_ICON = APP_ICON_SOURCE?.resize({ width: 128, height: 128, quality: 'best' });
+
+// On Linux a packaged app creates a desktop launcher on first run. Subsequent
+// runs repair it when the launcher is missing or points at an old executable
+// path (e.g. after the user moved the AppImage to another folder).
+function ensureLinuxDesktopShortcut() {
+  if (process.platform !== 'linux' || !app.isPackaged) return;
+  const appImage = process.env.APPIMAGE ? path.resolve(process.env.APPIMAGE) : null;
+  const executable = appImage || process.execPath;
+  let desktopDir;
+  try {
+    desktopDir = app.getPath('desktop');
+  } catch {
+    desktopDir = '';
+  }
+  if (!desktopDir) desktopDir = path.join(app.getPath('home'), 'Desktop');
+  const iconPath = path.join(app.getPath('home'), '.local', 'share', 'icons', 'hicolor', '256x256', 'apps', 'w-respin-amp.png');
+  const result = syncLinuxShortcut({
+    desktopDir,
+    executable,
+    iconPath,
+    arguments: appImage ? ['--no-sandbox'] : [],
+    iconPng: APP_ICON_SOURCE
+      ? () => APP_ICON_SOURCE.resize({ width: 256, height: 256, quality: 'best' }).toPNG()
+      : undefined,
+  });
+  if (result.status !== 'unchanged') {
+    // GNOME only launches desktop files marked as trusted; ignore failures on
+    // desktops that do not provide gio or its metadata backend.
+    execFile('gio', ['set', result.shortcutPath, 'metadata::trusted', 'true'], { timeout: 3000 }, () => {});
+  }
+}
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('force-device-scale-factor', '0.75');
@@ -657,6 +690,11 @@ app.whenReady().then(async () => {
   store = new LibraryStore(path.join(app.getPath('userData'), 'playlists.json'));
   await store.load();
   if (!bundledSkins.some((skin) => skin.id === store.state.settings.skin)) await store.updateSettings({ skin: 'base' });
+  try {
+    ensureLinuxDesktopShortcut();
+  } catch (error) {
+    console.error('Failed to create Linux desktop shortcut:', error);
+  }
   registerIpc();
   createWindow('main');
   createWindow('equalizer');
